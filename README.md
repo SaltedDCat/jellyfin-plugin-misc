@@ -6,13 +6,13 @@ Organizes local video JPG, NFO, and Trickplay files for **Jellyfin Server 12.1**
 
 In **Dashboard → Plugins → Repositories**, add the [Metadata Organizer manifest URL](https://github.com/SaltedDCat/jellyfin-plugin-metadata-organizer/releases/latest/download/manifest.json). Then install **Metadata Organizer** from the catalog and restart, or install manually with the steps below.
 
-1. Extract `meta.json`, `Jellyfin.Plugin.MetadataOrganizer.dll`, and `runtime/` from the archive into `plugins/Metadata Organizer_0.0.8/` under your Jellyfin data directory, then restart the server.
+1. Extract `meta.json`, `Jellyfin.Plugin.MetadataOrganizer.dll`, and `runtime/` from the archive into `plugins/Metadata Organizer_0.0.9/` under your Jellyfin data directory, then restart the server.
 2. In **Dashboard → Libraries → Manage Library**, first check **Save artwork into media folders** and **Save trickplay images next to media**, then check **Save video metadata in subdirectories**. Unchecking either prerequisite automatically unchecks the subdirectory option and takes effect after saving. On upgrade, legacy configurations missing these prerequisites stop writing to and migrating into subdirectories, while already-organized files remain readable. Once enabled, video NFOs, JPEG images, and generated Trickplay tiles are saved alongside the media. Whether Trickplay is extracted is still controlled by the library's extraction options.
 3. In **Dashboard → Scheduled Tasks → Metadata Organizer**, run **Migrate media metadata to subdirectories**. It can be run manually or scheduled with triggers. Logs report migrated, skipped, conflicted, and failed counts per video.
 
 In libraries with subdirectory storage enabled, importing a local `.strm` file checks `trickplay/<filename>.trickplay/` and `<filename>.trickplay/` next to the media. If the item lacks a Trickplay index, the plugin registers the existing JPEG tiles to the current media source for seek-bar previews.
 
-**Dashboard → Scheduled Tasks → Metadata Organizer → Backfill STRM trickplay previews** registers previews for already-imported STRM files, useful when an item ID changes after replacing a media file or when tiles arrive after the STRM. By default it runs daily at 04:00 server local time, and can also be run manually or adjusted with custom triggers. The task only backfills STRM items missing an index and directly reuses tiles on disk.
+**Dashboard → Scheduled Tasks → Metadata Organizer → Backfill STRM trickplay previews** registers previews for already-imported STRM files, useful when an item ID changes after replacing a media file or when tiles arrive after the STRM. By default it runs daily at 04:00 server local time, and can also be run manually or adjusted with custom triggers. The task only backfills STRM items missing an index and directly reuses tiles on disk. When used alongside STRM Trickplay, both ingestion and the scheduled task read the persistent index, and playback can still use tiles provided by STRM Trickplay.
 
 ```text
 Show/
@@ -44,11 +44,11 @@ dotnet restore src/MetadataOrganizer.csproj
 dotnet msbuild src/MetadataOrganizer.csproj -t:PackagePlugin -p:Configuration=Release -p:JellyfinDir=/path/to/jellyfin
 ```
 
-The package is written to `src/bin/Release/net10.0/MetadataOrganizer-0.0.8.zip`. For offline builds, pass `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll` during both restore and build. When upgrading Jellyfin, re-verify the server interfaces; the currently validated version range is 12.1.
+The package is written to `src/bin/Release/net10.0/MetadataOrganizer-0.0.9.zip`. For offline builds, pass `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll` during both restore and build. When upgrading Jellyfin, re-verify the server interfaces; the currently validated version range is 12.1.
 
 ## Releases
 
-After pushing a version tag (for example `v0.0.8`), GitHub Actions builds against the official Jellyfin 12.1 assemblies and publishes the ZIP and `manifest.json` to the corresponding GitHub Release. Numeric version tags automatically determine the DLL and plugin manifest versions, and the subscription URL always points to the latest stable release. Other tags are packaged as prereleases using the version declared in source, with a standalone manifest attached to that release.
+After pushing a version tag (for example `v0.0.9`), GitHub Actions builds against the official Jellyfin 12.1 assemblies and publishes the ZIP and `manifest.json` to the corresponding GitHub Release. Numeric version tags automatically determine the DLL and plugin manifest versions, and the subscription URL always points to the latest stable release. Other tags are packaged as prereleases using the version declared in source, with a standalone manifest attached to that release.
 
 ## Local Test Instance
 
