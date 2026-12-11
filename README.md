@@ -6,8 +6,8 @@ Organizes local video JPG, NFO, and Trickplay files for **Jellyfin Server 12.1**
 
 In **Dashboard → Plugins → Repositories**, add the [Metadata Organizer manifest URL](https://github.com/SaltedDCat/jellyfin-plugin-metadata-organizer/releases/latest/download/manifest.json). Then install **Metadata Organizer** from the catalog and restart, or install manually with the steps below.
 
-1. Extract `meta.json`, `Jellyfin.Plugin.MetadataOrganizer.dll`, and `runtime/` from the archive into `plugins/Metadata Organizer_0.0.1.0/` under your Jellyfin data directory, then restart the server.
-2. In **Dashboard → Libraries → Manage Library → Metadata savers**, check **Use subdirectories for media file metadata**. Once enabled, video NFOs, JPEG images, and generated Trickplay tiles are saved alongside the media. Whether Trickplay is extracted is still controlled by the library's extraction options.
+1. Extract `meta.json`, `Jellyfin.Plugin.MetadataOrganizer.dll`, and `runtime/` from the archive into `plugins/Metadata Organizer_0.0.2/` under your Jellyfin data directory, then restart the server.
+2. In **Dashboard → Libraries → Manage Library**, check **Save video metadata in subdirectories**. Libraries that already enabled this setting retain it when upgrading. Once enabled, video NFOs, JPEG images, and generated Trickplay tiles are saved alongside the media. Whether Trickplay is extracted is still controlled by the library's extraction options.
 3. In **Dashboard → Scheduled Tasks → Metadata Organizer**, run **Migrate media metadata to subdirectories**. It can be run manually or scheduled with triggers. Logs report migrated, skipped, conflicted, and failed counts per video.
 
 ```text
@@ -31,6 +31,10 @@ The migration task handles metadata next to videos as well as original JPEG imag
 
 Disabling the option for a library restores that library's original save settings for new writes. Already-organized files remain readable while the plugin is installed. The server process needs read and write permissions for directories included in migration.
 
+## Temporary Backup Cleanup Task
+
+Run manually under **Dashboard → Scheduled Tasks → Metadata Organizer → Clean up Jellyfin backup ZIPs (temporary)**. The task has no default trigger and permanently deletes `jellyfin-backup-YYYYMMDDhhmmss.zip` files directly inside the Jellyfin backup directory (`/config/data/backups/` inside the container), for example `jellyfin-backup-20261015151144.zip`. Other files, symbolic links, and subdirectories are preserved.
+
 ## Building the Package
 
 Using the .NET 10 SDK, point `JellyfinDir` to the **server assembly directory for 12.1** (`/jellyfin` in the official container image). The project references that version's server implementation directly and uses Lib.Harmony 2.4.2 to adapt path methods.
@@ -40,11 +44,11 @@ dotnet restore src/MetadataOrganizer.csproj
 dotnet msbuild src/MetadataOrganizer.csproj -t:PackagePlugin -p:Configuration=Release -p:JellyfinDir=/path/to/jellyfin
 ```
 
-The package is written to `src/bin/Release/net10.0/MetadataOrganizer-0.0.1.zip`. For offline builds, pass `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll` during both restore and build. When upgrading Jellyfin, re-verify the server interfaces; the currently validated version range is 12.1.
+The package is written to `src/bin/Release/net10.0/MetadataOrganizer-0.0.2.zip`. For offline builds, pass `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll` during both restore and build. When upgrading Jellyfin, re-verify the server interfaces; the currently validated version range is 12.1.
 
 ## Releases
 
-After pushing a version tag (for example `v0.0.1`), GitHub Actions builds against the official Jellyfin 12.1 assemblies and publishes the ZIP and `manifest.json` to the corresponding GitHub Release. Numeric version tags automatically determine the DLL and plugin manifest versions, and the subscription URL always points to the latest stable release. Other tags are packaged as prereleases using the version declared in source, with a standalone manifest attached to that release.
+After pushing a version tag (for example `v0.0.2`), GitHub Actions builds against the official Jellyfin 12.1 assemblies and publishes the ZIP and `manifest.json` to the corresponding GitHub Release. Numeric version tags automatically determine the DLL and plugin manifest versions, and the subscription URL always points to the latest stable release. Other tags are packaged as prereleases using the version declared in source, with a standalone manifest attached to that release.
 
 ## Local Test Instance
 
