@@ -1,6 +1,6 @@
 # Modern Search
 
-A local search plugin for Jellyfin Server 12.1.0, built with .NET 10 and Jellyfin's `IExternalSearchProvider`. Once installed and restarted, clients using `/Search/Hints` and `/Items?SearchTerm=…` work directly. Built-in server search remains active: Jellyfin handles fallback when the index is not ready, enhanced search is disabled, a query exceeds 128 characters, or no enhanced results are found.
+A local search plugin for Jellyfin Server 12.1–12.4, built with .NET 10 and Jellyfin's `IExternalSearchProvider`. Once installed and restarted, clients using `/Search/Hints` and `/Items?SearchTerm=…` work directly. Built-in server search remains active: Jellyfin handles fallback when the index is not ready, enhanced search is disabled, a query exceeds 128 characters, or no enhanced results are found.
 
 ## Search Examples
 
