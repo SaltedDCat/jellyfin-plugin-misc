@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Jellyfin.Plugin.MetadataOrganizer</AssemblyName>
-    <Version>0.0.9</Version>
+    <Version>0.0.10</Version>
     <PackageMetadata Condition="'$(PackageMetadata)' == ''">$(MSBuildProjectDirectory)/meta.json</PackageMetadata>
   </PropertyGroup>
   <ItemGroup>
@@ -16,7 +16,7 @@
     <PackageReference Include="Lib.Harmony" Version="2.4.2" GeneratePathProperty="true" Condition="'$(HarmonyDll)' == ''" />
   </ItemGroup>
   <Target Name="CheckJellyfin" BeforeTargets="ResolveReferences" Condition="!Exists('$(JellyfinDir)/Jellyfin.Api.dll')">
-    <Error Text="Set JellyfinDir to the Jellyfin Server 12.1 assembly directory." />
+    <Error Text="Set JellyfinDir to the Jellyfin Server 12.x assembly directory." />
   </Target>
   <Target Name="PackagePlugin" DependsOnTargets="Build">
     <PropertyGroup>

@@ -61,8 +61,8 @@ public sealed class Registration : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection services, IServerApplicationHost host)
     {
         var version = host.ApplicationVersion;
-        if (version.Major != 12 || version.Minor != 1)
-            throw new NotSupportedException($"Metadata Organizer requires Jellyfin Server 12.1. Found {version}.");
+        if (version.Major != 12 || version.Minor is < 1 or > 4)
+            throw new NotSupportedException($"Metadata Organizer requires Jellyfin Server 12.1-12.4. Found {version}.");
 
         // Harmony emits process-lifetime IL helpers. The server loads ordinary plugins in a collectible context.
         var dependency = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!, "runtime", "0Harmony.dll");

@@ -20,7 +20,8 @@ def request(path, token=None, body=None):
 
 
 def verify():
-    assert request("System/Info/Public")["Version"] == "12.1.0"
+    version = request("System/Info/Public")["Version"]
+    assert version.startswith(("12.1.", "12.2.", "12.3.", "12.4.")), f"Unexpected Jellyfin version: {version}"
     token = request("Users/AuthenticateByName", body=(ROOT / "test-login.json").read_bytes())["AccessToken"]
     tasks = request("ScheduledTasks", token)
     assert any(task["Key"] == "MetadataOrganizerMigrate" for task in tasks)
