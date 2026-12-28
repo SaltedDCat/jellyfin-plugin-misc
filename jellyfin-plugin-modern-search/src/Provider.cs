@@ -12,7 +12,7 @@ namespace Jellyfin.Plugin.ModernSearch;
 public sealed class Provider(SearchIndex index, IDbContextFactory<JellyfinDbContext> factory,
     IUserManager users, ILibraryManager library, IItemQueryHelpers helpers) : IExternalSearchProvider
 {
-    public string Name => "Modern Search";
+    public string Name => "SaltedDCat Modern Search";
     public int Priority => 10;
     public MetadataPluginType Type => MetadataPluginType.SearchProvider;
 

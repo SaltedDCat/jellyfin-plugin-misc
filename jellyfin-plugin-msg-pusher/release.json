@@ -1,0 +1,14 @@
+{
+  "slug": "msg-pusher",
+  "archivePrefix": "MsgPusher",
+  "category": "General",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.MsgPush.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.MsgPush.dll"
+  ]
+}

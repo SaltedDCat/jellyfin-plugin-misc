@@ -165,7 +165,7 @@ public sealed class SearchIndex(
                     _snapshot = docs.Values.ToArray();
                     Interlocked.Exchange(ref _lastSync, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
                     _state = "Ready";
-                    if (full) logger.LogInformation("Modern Search ready with {Count} titles, {Changed} updated, {Removed} removed",
+                    if (full) logger.LogInformation("SaltedDCat Modern Search ready with {Count} titles, {Changed} updated, {Removed} removed",
                         docs.Count, dirty.Count, removed.Count);
                     full = false;
                 }
@@ -173,7 +173,7 @@ public sealed class SearchIndex(
                 catch (Exception e)
                 {
                     _state = "Error";
-                    logger.LogError(e, "Modern Search sync failed, retrying in one minute");
+                    logger.LogError(e, "SaltedDCat Modern Search sync failed, retrying in one minute");
                     loaded = false;
                     full = true;
                     await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);

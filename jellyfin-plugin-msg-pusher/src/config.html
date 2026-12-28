@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head><title>SaltedDCat Msg Pusher</title></head>
+<body>
+<div id="msgPushPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox,emby-input">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>SaltedDCat Msg Pusher</h2>
+            <form>
+                <div class="checkboxContainer">
+                    <label><input is="emby-checkbox" type="checkbox" name="Enabled"><span>推送仪表盘新增警告</span></label>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" name="SendKey" label="SendKey" autocomplete="off" placeholder="scx-…">
+                    <div class="fieldDescription">启用后将事件标题和时间发送到 Server酱 Max，包括插件安装等无关联用户的活动。密钥保存在服务器插件配置中。</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" name="Domain" label="推送域名（可选）" autocomplete="off" placeholder="123.max.ft07.com">
+                    <div class="fieldDescription">留空时根据 SendKey 自动识别。也可粘贴带 UID 的完整 HTTPS 推送地址。</div>
+                </div>
+                <button is="emby-button" type="button" id="testPush" class="raised block" disabled>测试推送</button>
+                <div class="fieldDescription">使用当前输入的 SendKey 和域名 发送一条测试消息，无需保存或启用自动推送。</div>
+                <p id="testResult" role="status"></p>
+                <button is="emby-button" type="submit" class="raised button-submit block" disabled>保存</button>
+                <p id="saveStatus" role="status"></p>
+            </form>
+        </div>
+    </div>
+    <script>
+    (function () {
+        const page = document.getElementById('msgPushPage');
+        const form = page.querySelector('form');
+        const save = form.querySelector('[type=submit]');
+        const test = form.querySelector('#testPush');
+        const result = form.querySelector('#testResult');
+        const key = form.elements.SendKey;
+        const domain = form.elements.Domain;
+        const validKey = /^scx-[0-9]{1,63}-[a-zA-Z0-9]{24}$/;
+        const status = form.querySelector('#saveStatus');
+        const id = '93e91cb1-730e-475e-a728-395fc271ba79';
+        let config;
+        page.addEventListener('pageshow', async () => {
+            test.disabled = save.disabled = true;
+            result.textContent = status.textContent = '';
+            try {
+                config = await ApiClient.getPluginConfiguration(id);
+                form.elements.Enabled.checked = config.Enabled;
+                form.elements.SendKey.value = config.SendKey || '';
+                domain.value = config.Domain || '';
+                refreshDomain();
+                test.disabled = save.disabled = false;
+            } catch { status.textContent = '读取配置失败'; }
+        });
+        function refreshDomain() {
+            result.textContent = status.textContent = '';
+            const uid = /^scx-([0-9]{1,63})-/.exec(key.value.trim());
+            domain.placeholder = uid ? uid[1] + '.max.ft07.com' : '123.max.ft07.com';
+        }
+        function validate() {
+            const sendKey = key.value.trim();
+            if (!validKey.test(sendKey)) return '请填写有效的 SendKey（scx-数字-24 位字母或数字）。';
+            const host = domain.value.trim();
+            const match = /^(?:https:\/\/)?([0-9]+)\.max\.ft07\.com(?:\/v1\/send|\/)?$/i.exec(host);
+            if (host && match?.[1] !== sendKey.split('-')[1])
+                return '请填写 ' + sendKey.split('-')[1] + '.max.ft07.com 或留空自动识别。';
+            return '';
+        }
+        key.addEventListener('input', refreshDomain);
+        domain.addEventListener('input', refreshDomain);
+        test.addEventListener('click', async () => {
+            const sendKey = key.value.trim();
+            result.textContent = validate();
+            if (result.textContent) return;
+            test.disabled = save.disabled = domain.readOnly = key.readOnly = true;
+            result.textContent = '正在发送测试消息…';
+            try {
+                const response = await ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('MsgPush/Test'),
+                    contentType: 'application/json',
+                    dataType: 'json',
+                    data: JSON.stringify({ SendKey: sendKey, Domain: domain.value.trim() })
+                });
+                result.textContent = ((response.Success ?? response.success) ? '测试成功 · ' : '测试失败 · ') + (response.Message ?? response.message);
+            } catch {
+                result.textContent = '测试请求失败，请检查 Jellyfin 连接和管理员权限。';
+            } finally {
+                test.disabled = save.disabled = domain.readOnly = key.readOnly = false;
+            }
+        });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            config.Enabled = form.elements.Enabled.checked;
+            config.SendKey = form.elements.SendKey.value.trim();
+            config.Domain = domain.value.trim();
+            status.textContent = config.Enabled ? validate() : '';
+            if (status.textContent) return;
+            test.disabled = save.disabled = true;
+            try {
+                const result = await ApiClient.updatePluginConfiguration(id, config);
+                status.textContent = '';
+                Dashboard.processPluginConfigurationUpdateResult(result);
+            } catch { status.textContent = '保存失败'; }
+            finally { test.disabled = save.disabled = false; }
+        });
+    })();
+    </script>
+</div>
+</body>
+</html>

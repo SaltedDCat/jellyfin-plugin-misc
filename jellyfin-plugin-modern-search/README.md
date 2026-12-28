@@ -1,4 +1,4 @@
-# Modern Search
+# SaltedDCat Modern Search
 
 A local search plugin for Jellyfin Server 12.1–12.4, built with .NET 10 and Jellyfin's `IExternalSearchProvider`. Once installed and restarted, clients using `/Search/Hints` and `/Items?SearchTerm=…` work directly. Built-in server search remains active: Jellyfin handles fallback when the index is not ready, enhanced search is disabled, a query exceeds 128 characters, or no enhanced results are found.
 
@@ -20,7 +20,7 @@ Search covers each media item's existing title and original title. Exact full-ti
 ## Installation and Management
 
 1. Extract `dist/ModernSearch.zip` into a dedicated subdirectory inside the Jellyfin plugins folder so the DLL sits at the root of that subdirectory. You can also install via a Jellyfin plugin repository.
-2. Restart Jellyfin. Open **Modern Search** in the Dashboard plugins list and wait for the index to become ready.
+2. Restart Jellyfin. Open **SaltedDCat Modern Search** in the Dashboard plugins list and wait for the index to become ready.
 3. Toggle enhanced search, Pinyin, and fuzzy matching independently, or trigger a manual index rebuild. To revert to built-in search, turn off "Enable enhanced search" and save.
 
 The plugin maintains `modern-search-v1.db` in the server data directory, containing titles, original titles, and search keys across all libraries. Protect this file at the same access level as your library data. A single background task writes to the index, reconciles existing data on startup, coalesces add/update/remove events at runtime, and re-reconciles every six hours. During rebuilds, queries continue reading from the last successfully published in-memory snapshot. Title matching runs in memory and passes candidates in score-ordered batches to Jellyfin to enforce user permissions and directory scopes before truncating results. Original media metadata is never modified.

@@ -40,7 +40,7 @@ public sealed class StrmTrickplayTask(ILibraryManager library, TrickplayManager 
     public string Name => "补登记 STRM 进度条预览图";
     public string Key => "MetadataOrganizerRepairStrmTrickplay";
     public string Description => "检查已启用子目录存储的媒体库，将已有的同名预览图登记到缺少 Trickplay 索引的 STRM 条目。";
-    public string Category => "Metadata Organizer";
+    public string Category => "SaltedDCat Metadata Organizer";
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>
         [new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger, TimeOfDayTicks = TimeSpan.FromHours(4).Ticks }];
 

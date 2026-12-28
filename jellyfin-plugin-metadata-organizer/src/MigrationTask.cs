@@ -17,7 +17,7 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
     public string Name => "迁移媒体文件元数据到子目录";
     public string Key => "MetadataOrganizerMigrate";
     public string Description => "整理已启用媒体库中的视频 JPG、NFO 和 Trickplay。NFO 以来源覆盖目标；图片和 Trickplay 冲突保留两份。";
-    public string Category => "Metadata Organizer";
+    public string Category => "SaltedDCat Metadata Organizer";
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => [];
 
     internal static string InternalTrick(BaseItem item)
