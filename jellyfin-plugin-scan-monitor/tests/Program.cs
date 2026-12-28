@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Jellyfin.Plugin.ScanMonitor;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Mvc;
@@ -81,8 +82,18 @@ static void Assert(bool condition, string message)
 
         // Controller Snapshot & Clear
         var controller = new ScanMonitorController(store);
-        var ctrlSnap = controller.GetSnapshot(limit: 10);
-        Assert(ctrlSnap.Entries.Count == 10, "Controller snapshot limit failed");
+        var ctrlSnapResult = controller.GetSnapshot(limit: 10);
+        Assert(ctrlSnapResult is ContentResult { ContentType: "application/json; charset=utf-8", Content: not null }, "Expected camelCase JSON ContentResult from GetSnapshot");
+        var ctrlContent = (ContentResult)ctrlSnapResult;
+        using (var doc = JsonDocument.Parse(ctrlContent.Content!))
+        {
+            var root = doc.RootElement;
+            foreach (var key in new[] { "latestSeq", "serverTimeUtc", "task", "counters", "activeRefreshes", "entries", "libraries" })
+            {
+                Assert(root.TryGetProperty(key, out _), $"Expected camelCase property '{key}' in Snapshot JSON");
+            }
+            Assert(root.GetProperty("entries").GetArrayLength() == 10, "Controller snapshot limit failed");
+        }
         var clearResult = controller.Clear();
         Assert(clearResult is NoContentResult, "Expected NoContent from Clear");
         var afterClear = store.GetSnapshot();

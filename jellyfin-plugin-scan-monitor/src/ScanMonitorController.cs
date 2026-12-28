@@ -14,14 +14,15 @@ public sealed class ScanMonitorController(ScanStateStore store) : ControllerBase
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(15);
 
     [HttpGet("Snapshot")]
-    public ScanSnapshot GetSnapshot(
+    public IActionResult GetSnapshot(
         [FromQuery] string? kind = null,
         [FromQuery] string? library = null,
         [FromQuery] string? search = null,
         [FromQuery] int limit = 300,
         [FromQuery] long afterSeq = 0)
     {
-        return store.GetSnapshot(kind, library, search, limit, afterSeq);
+        var snapshot = store.GetSnapshot(kind, library, search, limit, afterSeq);
+        return Content(JsonSerializer.Serialize(snapshot, JsonOptions), "application/json; charset=utf-8");
     }
 
     [HttpPost("Clear")]

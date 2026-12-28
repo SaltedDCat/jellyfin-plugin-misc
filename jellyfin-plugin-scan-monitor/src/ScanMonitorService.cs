@@ -53,6 +53,11 @@ internal sealed class ScanMonitorService(
 
                     store.PruneStaleRefreshes(StaleRefreshAge);
 
+                    if (_refreshTaskWorker is null)
+                    {
+                        TryAttachRefreshTaskWorker();
+                    }
+
                     if (_refreshTaskWorker is not { State: TaskState.Running })
                     {
                         store.SyncScanRunning(libraryManager.IsScanRunning);
@@ -86,12 +91,31 @@ internal sealed class ScanMonitorService(
         taskManager.TaskExecuting += OnTaskExecuting;
         taskManager.TaskCompleted += OnTaskCompleted;
 
-        _refreshTaskWorker = taskManager.ScheduledTasks
+        TryAttachRefreshTaskWorker();
+    }
+
+    private void TryAttachRefreshTaskWorker()
+    {
+        var worker = taskManager.ScheduledTasks
             .FirstOrDefault(w => string.Equals(w.ScheduledTask.Key, RefreshLibraryKey, StringComparison.OrdinalIgnoreCase));
+        if (worker is null)
+        {
+            return;
+        }
+
+        if (_refreshTaskWorker == worker)
+        {
+            return;
+        }
+
         if (_refreshTaskWorker is not null)
         {
-            _refreshTaskWorker.TaskProgress += OnRefreshTaskProgress;
+            _refreshTaskWorker.TaskProgress -= OnRefreshTaskProgress;
         }
+
+        _refreshTaskWorker = worker;
+        _refreshTaskWorker.TaskProgress += OnRefreshTaskProgress;
+        SyncInitialTaskState();
     }
 
     private void UnsubscribeEvents()
