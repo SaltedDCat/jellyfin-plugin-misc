@@ -1,66 +1,193 @@
-name: Publish Jellyfin plugin
+name: Publish Jellyfin plugins
 on:
   push:
-    tags: ['**']
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Optional plugin slug to build (leave empty for all plugins)
+        required: false
+        type: string
+      force:
+        description: Rebuild even if a release for the current VERSION already exists
+        required: false
+        type: boolean
+        default: false
+      rebuild_manifest:
+        description: Rebuild manifest.json from all existing non-draft releases
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-main
   cancel-in-progress: false
 
 jobs:
-  release:
-    if: ${{ !github.event.deleted }}
+  detect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has_builds: ${{ steps.detect.outputs.has_builds }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Detect plugins needing release
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_PLUGIN: ${{ inputs.plugin || '' }}
+          FORCE: ${{ inputs.force || false }}
+        run: python3 .github/scripts/detect_plugins.py
+
+  build:
+    needs: detect
+    if: needs.detect.outputs.has_builds == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJson(needs.detect.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
-      - name: Extract Jellyfin 12.1 assemblies
+      - name: Extract Jellyfin 12.4 assemblies
+        if: matrix.plugin.needsJellyfinRefs == true
         run: |
           mkdir -p "$RUNNER_TEMP/jellyfin"
           docker run --rm --entrypoint sh -v "$RUNNER_TEMP/jellyfin:/refs" \
-            ghcr.io/jellyfin/jellyfin:12.1@sha256:008ec8024bdaaa6f0a3f0de468e185633eeba9d67c56936e8dbf5ef6b8d6200f \
+            ghcr.io/jellyfin/jellyfin:12.4 \
             -c 'cp /jellyfin/MediaBrowser*.dll /jellyfin/Jellyfin*.dll /jellyfin/Emby*.dll /refs/'
 
-      - name: Build and verify package and manifest
+      - name: Build and verify plugin package
         id: package
-        run: |
-          export JELLYFIN_DIR="$RUNNER_TEMP/jellyfin" RELEASE_DIR="$RUNNER_TEMP/release"
-          python3 .github/scripts/package_release.py
+        env:
+          JELLYFIN_DIR: ${{ runner.temp }}/jellyfin
+          RELEASE_DIR: ${{ runner.temp }}/release
+        run: python3 .github/scripts/package_release.py --plugin-dir "${{ matrix.plugin.dir }}"
 
-      - name: Publish release assets
+      - name: Upload package to draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
           ARCHIVE: ${{ steps.package.outputs.archive }}
-          PRERELEASE: ${{ steps.package.outputs.prerelease }}
         run: |
           cd "$RUNNER_TEMP/release"
           repo="$GITHUB_REPOSITORY"
-          tag="$GITHUB_REF_NAME"
-          if draft=$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft); then
-            if [[ "$draft" == false ]]; then
-              # A rerun verifies the already published assets without replacing their bytes.
-              gh release download "$tag" -R "$repo" -D published -p "$ARCHIVE" -p manifest.json
-              python3 - <<'PY'
-          import hashlib, json, os
-          from pathlib import Path
-          manifest = json.loads(Path("published/manifest.json").read_text())[0]["versions"][0]
-          expected = json.loads(Path("manifest.json").read_text())[0]["versions"][0]
-          assert all(manifest[k] == expected[k] for k in ("version", "targetAbi", "sourceUrl"))
-          assert hashlib.md5(Path("published", os.environ["ARCHIVE"]).read_bytes()).hexdigest() == manifest["checksum"]
-          PY
-              exit 0
-            fi
-          else
-            gh release create "$tag" -R "$repo" --verify-tag --draft --title "$tag" --generate-notes
+          if ! gh release view "$TAG" -R "$repo" --json isDraft >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$repo" --target "$GITHUB_SHA" --draft --title "$TAG" --generate-notes
           fi
-          gh release upload "$tag" -R "$repo" "$ARCHIVE" manifest.json --clobber
-          gh release edit "$tag" -R "$repo" --draft=false --prerelease="$PRERELEASE"
+          gh release upload "$TAG" -R "$repo" "$ARCHIVE" manifest-entry.json --clobber
+          mkdir -p "$RUNNER_TEMP/entry-artifact"
+          cp manifest-entry.json "$RUNNER_TEMP/entry-artifact/manifest-entry.json"
+          printf '%s\n' "$TAG" > "$RUNNER_TEMP/entry-artifact/tag.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-entry-${{ matrix.plugin.slug }}
+          path: ${{ runner.temp }}/entry-artifact
+
+  publish:
+    needs: [detect, build]
+    if: ${{ !cancelled() && needs.detect.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.rebuild_manifest == true)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download built release entries
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-entry-*
+          path: ${{ runner.temp }}/entries
+
+      - name: Merge manifest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD_MANIFEST: ${{ inputs.rebuild_manifest || false }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          mkdir -p "$RUNNER_TEMP/entries" "$RUNNER_TEMP/rebuilt-entries" "$RUNNER_TEMP/existing"
+
+          if [[ "$REBUILD_MANIFEST" == "true" ]]; then
+            while IFS= read -r tag; do
+              [[ -z "$tag" ]] && continue
+              tmp_dir="$RUNNER_TEMP/tmp-entry"
+              rm -rf "$tmp_dir"
+              mkdir -p "$tmp_dir"
+              if gh release download "$tag" -R "$repo" -D "$tmp_dir" -p manifest-entry.json >/dev/null 2>&1; then
+                mv "$tmp_dir/manifest-entry.json" "$RUNNER_TEMP/rebuilt-entries/${tag}.json"
+              fi
+            done < <(gh release list -R "$repo" --exclude-drafts --limit 200 --json tagName --jq '.[].tagName')
+
+            python3 .github/scripts/merge_manifest.py \
+              --entries "$RUNNER_TEMP/rebuilt-entries" "$RUNNER_TEMP/entries" \
+              --output "$RUNNER_TEMP/manifest.json"
+          else
+            gh release download -R "$repo" -D "$RUNNER_TEMP/existing" -p manifest.json >/dev/null 2>&1 || true
+            existing_arg=()
+            if [[ -f "$RUNNER_TEMP/existing/manifest.json" ]]; then
+              existing_arg=(--existing "$RUNNER_TEMP/existing/manifest.json")
+            fi
+            python3 .github/scripts/merge_manifest.py \
+              "${existing_arg[@]}" \
+              --entries "$RUNNER_TEMP/entries" \
+              --output "$RUNNER_TEMP/manifest.json"
+          fi
+
+      - name: Publish releases and upload manifest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          manifest="$RUNNER_TEMP/manifest.json"
+
+          mapfile -t new_tags < <(
+            find "$RUNNER_TEMP/entries" -name tag.txt -exec cat {} + 2>/dev/null | sed '/^$/d' | sort -u
+          )
+
+          for tag in "${new_tags[@]}"; do
+            gh release upload "$tag" -R "$repo" "$manifest" --clobber
+          done
+
+          draft_tags=()
+          for tag in "${new_tags[@]}"; do
+            is_draft=$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft)
+            if [[ "$is_draft" == "true" ]]; then
+              draft_tags+=("$tag")
+            fi
+          done
+
+          count=${#draft_tags[@]}
+          for ((i = 0; i < count; i++)); do
+            tag="${draft_tags[$i]}"
+            if ((i == count - 1)); then
+              gh release edit "$tag" -R "$repo" --draft=false --prerelease=false --latest=true
+            else
+              gh release edit "$tag" -R "$repo" --draft=false --prerelease=false --latest=false
+            fi
+          done
+
+          latest_tag=$(gh release view -R "$repo" --json tagName --jq .tagName 2>/dev/null || true)
+          if [[ -n "$latest_tag" ]]; then
+            gh release upload "$latest_tag" -R "$repo" "$manifest" --clobber
+          else
+            echo "Error: no latest release found to host manifest.json" >&2
+            exit 1
+          fi

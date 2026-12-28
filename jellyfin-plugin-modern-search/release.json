@@ -1,0 +1,20 @@
+{
+  "slug": "modern-search",
+  "archivePrefix": "ModernSearch",
+  "category": "General",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.ModernSearch.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "extraFiles": [
+    "src/Data/LICENSE-OpenCC",
+    "src/Data/LICENSE-pinyin-pro"
+  ],
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.ModernSearch.dll",
+    "LICENSE-OpenCC",
+    "LICENSE-pinyin-pro"
+  ]
+}

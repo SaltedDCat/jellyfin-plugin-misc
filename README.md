@@ -1,3 +1,23 @@
 # Jellyfin Plugin Misc
 
+A monorepo containing multiple plugins for Jellyfin Server 12.1–12.4:
 
+- [jellyfin-plugin-metadata-organizer](jellyfin-plugin-metadata-organizer/README.md) (`metadata-organizer`): Organizes video JPG, NFO, and Trickplay files into subdirectories per library.
+- [jellyfin-plugin-modern-search](jellyfin-plugin-modern-search/README.md) (`modern-search`): Multilingual title search supporting Simplified/Traditional Chinese, Pinyin, mixed Pinyin, and out-of-order keywords.
+
+## Plugin Repository URL
+
+Add this URL under **Dashboard → Plugins → Repositories**:
+
+```text
+https://github.com/SaltedDCat/jellyfin-plugin-misc/releases/latest/download/manifest.json
+```
+
+## On-Demand Build and Release
+
+After pushing to the `main` branch, GitHub Actions automatically scans plugin directories that contain both `VERSION` and `release.json`:
+
+- Each plugin's release tag follows `<slug>-v<VERSION>` (for example, `metadata-organizer-v0.0.10`, `modern-search-v1.0.0.2`).
+- Only plugins without an existing non-draft release for their current version are built and published (plugins whose `VERSION` has not changed are skipped).
+- After each release finishes, `manifest.json` merges the new version by `guid` into the existing manifest while retaining historical versions (newest first), and uploads it to the latest release.
+- You can use `workflow_dispatch` to manually specify a single `plugin`, set `force` to rebuild, or check `rebuild_manifest` to rebuild `manifest.json` from `manifest-entry.json` across all non-draft releases.

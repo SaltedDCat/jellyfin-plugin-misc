@@ -1,0 +1,15 @@
+{
+  "slug": "metadata-organizer",
+  "archivePrefix": "MetadataOrganizer",
+  "category": "Metadata",
+  "metaPath": "src/meta.json",
+  "project": "src/MetadataOrganizer.csproj",
+  "buildMode": "msbuild-package-plugin",
+  "needsJellyfinRefs": true,
+  "requiredFiles": [
+    "meta.json",
+    "runtime/0Harmony.dll",
+    "runtime/Harmony.LICENSE",
+    "Jellyfin.Plugin.MetadataOrganizer.dll"
+  ]
+}
