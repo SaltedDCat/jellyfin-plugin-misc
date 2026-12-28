@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html>
+<head><title>SaltedDCat WebDAV Proxy</title></head>
+<body>
+<div id="webdavProxyPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox,emby-input">
+    <style>
+        #webdavProxyPage .wdp-route {
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 6px;
+            padding: 1em 1.2em;
+            margin: 1em 0;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        #webdavProxyPage .wdp-route-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1em;
+            margin-bottom: 0.6em;
+        }
+        #webdavProxyPage .wdp-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 0.8em;
+        }
+        #webdavProxyPage .wdp-preview {
+            display: flex;
+            align-items: center;
+            gap: 0.6em;
+            flex-wrap: wrap;
+            margin: 0.6em 0 0.8em;
+            font-size: 0.92em;
+            opacity: 0.9;
+        }
+        #webdavProxyPage .wdp-preview code {
+            padding: 0.25em 0.5em;
+            border-radius: 4px;
+            background: rgba(0, 0, 0, 0.3);
+            word-break: break-all;
+        }
+        #webdavProxyPage .wdp-creds {
+            margin-top: 0.6em;
+            padding: 0.8em;
+            border-radius: 4px;
+            border-left: 3px solid #00a4dc;
+            background: rgba(0, 164, 220, 0.06);
+        }
+        #webdavProxyPage .wdp-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.8em;
+            flex-wrap: wrap;
+            margin-top: 0.8em;
+        }
+        #webdavProxyPage .wdp-status {
+            margin: 0;
+            font-size: 0.92em;
+        }
+        #webdavProxyPage .wdp-danger {
+            background: #b71c1c;
+            color: #fff;
+        }
+    </style>
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>SaltedDCat WebDAV Proxy</h2>
+            <p class="fieldDescription">将外部 WebDAV 挂载到 Jellyfin 同源路径 <code>/WebDavProxy/&lt;路由名&gt;/</code>，消除跨域重复 CORS preflight。支持透传模式与凭据托管（方式 C）。</p>
+            <form>
+                <div class="checkboxContainer">
+                    <label><input is="emby-checkbox" type="checkbox" name="Enabled"><span>启用 WebDAV 反向代理</span></label>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" name="TimeoutSeconds" label="上游请求超时（秒）" min="1" max="300" step="1">
+                    <div class="fieldDescription">单次上游请求超时时间，范围 1–300 秒，默认 30。</div>
+                </div>
+
+                <h3>路由映射</h3>
+                <div id="wdpRoutes"></div>
+                <p>
+                    <button is="emby-button" type="button" id="wdpAddRoute" class="raised">+ 添加路由</button>
+                </p>
+
+                <button is="emby-button" type="submit" class="raised button-submit block" disabled>保存</button>
+                <p id="wdpSaveStatus" role="status"></p>
+            </form>
+        </div>
+    </div>
+    <script>
+    (function () {
+        const pluginId = 'c8e4b7a2-53f1-4d96-9e2b-7a1c6f48d305';
+        const routeNamePattern = /^[A-Za-z0-9_-]{1,64}$/;
+        const page = document.getElementById('webdavProxyPage');
+        const form = page.querySelector('form');
+        const routesContainer = page.querySelector('#wdpRoutes');
+        const addBtn = page.querySelector('#wdpAddRoute');
+        const saveBtn = form.querySelector('[type=submit]');
+        const saveStatus = form.querySelector('#wdpSaveStatus');
+        let config = null;
+
+        function getProxyBaseUrl() {
+            const path = window.location.pathname;
+            const webIdx = path.toLowerCase().indexOf('/web/');
+            const base = webIdx >= 0 ? path.slice(0, webIdx) : '';
+            return window.location.origin + base + '/WebDavProxy/';
+        }
+
+        function createEl(tag, className, text) {
+            const el = document.createElement(tag);
+            if (className) el.className = className;
+            if (text !== undefined) el.textContent = text;
+            return el;
+        }
+
+        function createInputField(labelText, type, value, placeholder) {
+            const wrap = createEl('div', 'inputContainer');
+            const label = createEl('label', 'inputLabel inputLabelUnfocused', labelText);
+            const input = createEl('input', 'emby-input');
+            input.type = type;
+            input.value = value || '';
+            input.autocomplete = 'off';
+            if (placeholder) input.placeholder = placeholder;
+            wrap.appendChild(label);
+            wrap.appendChild(input);
+            return { wrap, input };
+        }
+
+        function createCheckboxField(labelText, checked) {
+            const wrap = createEl('div', 'checkboxContainer');
+            const label = document.createElement('label');
+            const input = createEl('input', '');
+            input.type = 'checkbox';
+            input.checked = !!checked;
+            const span = createEl('span', '', labelText);
+            label.appendChild(input);
+            label.appendChild(span);
+            wrap.appendChild(label);
+            return { wrap, input };
+        }
+
+        function renderRoute(route) {
+            const card = createEl('div', 'wdp-route');
+            const header = createEl('div', 'wdp-route-header');
+            const enabledField = createCheckboxField('启用此路由', route.Enabled !== false);
+            const removeBtn = createEl('button', 'raised emby-button wdp-danger', '删除');
+            removeBtn.type = 'button';
+            header.appendChild(enabledField.wrap);
+            header.appendChild(removeBtn);
+            card.appendChild(header);
+
+            const grid = createEl('div', 'wdp-grid');
+            const nameField = createInputField('路由名称（字母/数字/_/-）', 'text', route.Name || '', 'danmaku');
+            const upstreamField = createInputField('上游 WebDAV 地址', 'text', route.UpstreamUrl || '', 'https://dav.example.com/dav/');
+            grid.appendChild(nameField.wrap);
+            grid.appendChild(upstreamField.wrap);
+            card.appendChild(grid);
+
+            const preview = createEl('div', 'wdp-preview');
+            preview.appendChild(createEl('span', '', '同源地址：'));
+            const previewCode = createEl('code', '', '');
+            const copyBtn = createEl('button', 'raised emby-button', '复制');
+            copyBtn.type = 'button';
+            preview.appendChild(previewCode);
+            preview.appendChild(copyBtn);
+            card.appendChild(preview);
+
+            const rewriteField = createCheckboxField('改写 PROPFIND XML 中的 <href> 路径为同源地址', route.RewritePropfindHref !== false);
+            const managedField = createCheckboxField('启用凭据托管（方式 C：校验代理口令并替换为上游凭据）', !!route.ManagedCredentials);
+            card.appendChild(rewriteField.wrap);
+            card.appendChild(managedField.wrap);
+
+            const credsBox = createEl('div', 'wdp-creds');
+            credsBox.appendChild(createEl('div', 'fieldDescription', '代理访问口令（可选）：留空则不校验客户端口令，但仍会用下方上游凭据覆盖客户端 Authorization。'));
+            const proxyGrid = createEl('div', 'wdp-grid');
+            const proxyUserField = createInputField('代理访问用户名（前端填写）', 'text', route.ProxyUsername || '', '');
+            const proxyPassField = createInputField('代理访问密码（前端填写）', 'password', route.ProxyPassword || '', '');
+            proxyGrid.appendChild(proxyUserField.wrap);
+            proxyGrid.appendChild(proxyPassField.wrap);
+            credsBox.appendChild(proxyGrid);
+
+            credsBox.appendChild(createEl('div', 'fieldDescription', '真实上游 WebDAV 凭据：由服务器代填，不暴露给前端。'));
+            const upstreamGrid = createEl('div', 'wdp-grid');
+            const upUserField = createInputField('上游用户名', 'text', route.UpstreamUsername || '', '');
+            const upPassField = createInputField('上游密码', 'password', route.UpstreamPassword || '', '');
+            upstreamGrid.appendChild(upUserField.wrap);
+            upstreamGrid.appendChild(upPassField.wrap);
+            credsBox.appendChild(upstreamGrid);
+            card.appendChild(credsBox);
+
+            const actions = createEl('div', 'wdp-actions');
+            const testBtn = createEl('button', 'raised emby-button', '测试连接');
+            testBtn.type = 'button';
+            const statusText = createEl('p', 'wdp-status', '');
+            statusText.setAttribute('role', 'status');
+            actions.appendChild(testBtn);
+            actions.appendChild(statusText);
+            card.appendChild(actions);
+
+            function updatePreview() {
+                const name = nameField.input.value.trim() || '<路由名>';
+                previewCode.textContent = getProxyBaseUrl() + name + '/';
+            }
+
+            function updateCredsVisibility() {
+                credsBox.style.display = managedField.input.checked ? '' : 'none';
+            }
+
+            nameField.input.addEventListener('input', updatePreview);
+            managedField.input.addEventListener('change', updateCredsVisibility);
+            removeBtn.addEventListener('click', () => card.remove());
+
+            copyBtn.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(previewCode.textContent);
+                    statusText.textContent = '已复制同源地址。';
+                } catch {
+                    statusText.textContent = '复制失败，请手动复制上方地址。';
+                }
+            });
+
+            testBtn.addEventListener('click', async () => {
+                const upstreamUrl = upstreamField.input.value.trim();
+                if (!upstreamUrl) {
+                    statusText.textContent = '请先填写上游 WebDAV 地址。';
+                    return;
+                }
+                testBtn.disabled = true;
+                statusText.textContent = '正在测试连接…';
+                try {
+                    const response = await ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('WebDavProxyAdmin/Test'),
+                        contentType: 'application/json',
+                        dataType: 'json',
+                        data: JSON.stringify({
+                            UpstreamUrl: upstreamUrl,
+                            ManagedCredentials: managedField.input.checked,
+                            UpstreamUsername: upUserField.input.value,
+                            UpstreamPassword: upPassField.input.value,
+                            TimeoutSeconds: parseInt(form.elements.TimeoutSeconds.value, 10) || 15
+                        })
+                    });
+                    const ok = response.Success ?? response.success;
+                    const msg = response.Message ?? response.message ?? '';
+                    statusText.textContent = (ok ? '成功 · ' : '失败 · ') + msg;
+                } catch {
+                    statusText.textContent = '测试请求失败，请检查管理员权限和 Jellyfin 连接。';
+                } finally {
+                    testBtn.disabled = false;
+                }
+            });
+
+            card._readRoute = () => ({
+                Name: nameField.input.value.trim(),
+                Enabled: enabledField.input.checked,
+                UpstreamUrl: upstreamField.input.value.trim(),
+                ManagedCredentials: managedField.input.checked,
+                ProxyUsername: proxyUserField.input.value,
+                ProxyPassword: proxyPassField.input.value,
+                UpstreamUsername: upUserField.input.value,
+                UpstreamPassword: upPassField.input.value,
+                RewritePropfindHref: rewriteField.input.checked
+            });
+
+            updatePreview();
+            updateCredsVisibility();
+            routesContainer.appendChild(card);
+        }
+
+        function validateRoutes(routes) {
+            const seen = new Set();
+            for (const route of routes) {
+                if (!routeNamePattern.test(route.Name)) {
+                    return '路由名称无效：' + (route.Name || '（空）') + '。仅支持 1–64 位字母、数字、下划线或连字符。';
+                }
+                const key = route.Name.toLowerCase();
+                if (seen.has(key)) {
+                    return '存在重复的路由名称：' + route.Name;
+                }
+                seen.add(key);
+                let parsed;
+                try {
+                    parsed = new URL(route.UpstreamUrl);
+                } catch {
+                    return '路由 ' + route.Name + ' 的上游地址不是有效 URL。';
+                }
+                if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                    return '路由 ' + route.Name + ' 的上游地址必须使用 http:// 或 https://。';
+                }
+                if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+                    return '路由 ' + route.Name + ' 的上游地址不能包含账号密码、查询参数或 # 片段。';
+                }
+            }
+            return '';
+        }
+
+        addBtn.addEventListener('click', () => {
+            renderRoute({
+                Name: '',
+                Enabled: true,
+                UpstreamUrl: '',
+                ManagedCredentials: false,
+                ProxyUsername: '',
+                ProxyPassword: '',
+                UpstreamUsername: '',
+                UpstreamPassword: '',
+                RewritePropfindHref: true
+            });
+        });
+
+        page.addEventListener('pageshow', async () => {
+            saveBtn.disabled = true;
+            saveStatus.textContent = '';
+            routesContainer.innerHTML = '';
+            try {
+                config = await ApiClient.getPluginConfiguration(pluginId);
+                form.elements.Enabled.checked = config.Enabled !== false;
+                form.elements.TimeoutSeconds.value = config.TimeoutSeconds || 30;
+                const routes = Array.isArray(config.Routes) ? config.Routes : [];
+                routes.forEach(renderRoute);
+                saveBtn.disabled = false;
+            } catch {
+                saveStatus.textContent = '读取配置失败。';
+            }
+        });
+
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const timeout = parseInt(form.elements.TimeoutSeconds.value, 10);
+            if (!Number.isFinite(timeout) || timeout < 1 || timeout > 300) {
+                saveStatus.textContent = '超时时间必须是 1 到 300 之间的整数。';
+                return;
+            }
+            const routes = Array.from(routesContainer.querySelectorAll('.wdp-route')).map(el => el._readRoute());
+            const err = validateRoutes(routes);
+            if (err) {
+                saveStatus.textContent = err;
+                return;
+            }
+            config = config || {};
+            config.Enabled = form.elements.Enabled.checked;
+            config.TimeoutSeconds = timeout;
+            config.Routes = routes;
+            saveBtn.disabled = true;
+            saveStatus.textContent = '';
+            try {
+                const result = await ApiClient.updatePluginConfiguration(pluginId, config);
+                Dashboard.processPluginConfigurationUpdateResult(result);
+            } catch {
+                saveStatus.textContent = '保存失败。';
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+    })();
+    </script>
+</div>
+</body>
+</html>

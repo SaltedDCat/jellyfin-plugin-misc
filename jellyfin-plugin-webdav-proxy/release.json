@@ -1,0 +1,14 @@
+{
+  "slug": "webdav-proxy",
+  "archivePrefix": "WebDavProxy",
+  "category": "General",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.WebDavProxy.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.WebDavProxy.dll"
+  ]
+}
