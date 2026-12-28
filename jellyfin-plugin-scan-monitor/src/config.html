@@ -803,12 +803,12 @@
             }
         }
 
-        function scheduleReconnect() {
+        function scheduleReconnect(statusLabel) {
             if (!isPageVisible || isPaused) return;
             if (reconnectTimer) clearTimeout(reconnectTimer);
             const delay = Math.min(10000, 1000 * Math.pow(2, reconnectAttempt));
             reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
-            setConnState('is-error', '连接断开，重连中…');
+            setConnState('is-error', statusLabel || '连接断开，重连中…');
             reconnectTimer = setTimeout(startSse, delay);
         }
 
@@ -821,8 +821,11 @@
             setConnState('', '正在连接实时流…');
 
             const headers = { 'Accept': 'text/event-stream' };
-            if (typeof ApiClient.accessToken === 'function' && ApiClient.accessToken()) {
-                headers['X-Emby-Token'] = ApiClient.accessToken();
+            if (typeof ApiClient.setRequestHeaders === 'function') {
+                ApiClient.setRequestHeaders(headers);
+            }
+            if (!headers.Authorization && typeof ApiClient.accessToken === 'function' && ApiClient.accessToken()) {
+                headers.Authorization = 'MediaBrowser Token="' + ApiClient.accessToken() + '"';
             }
 
             try {
@@ -833,7 +836,9 @@
                     signal: controller.signal
                 });
                 if (!response.ok || !response.body) {
-                    throw new Error('HTTP ' + response.status);
+                    const err = new Error('HTTP ' + response.status);
+                    err.status = response.status;
+                    throw err;
                 }
 
                 reconnectAttempt = 0;
@@ -872,9 +877,13 @@
                 if (!controller.signal.aborted) {
                     scheduleReconnect();
                 }
-            } catch {
+            } catch (err) {
                 if (!controller.signal.aborted) {
-                    scheduleReconnect();
+                    const statusLabel = err && err.status
+                        ? '连接断开 (HTTP ' + err.status + ')，重连中…'
+                        : '连接断开，重连中…';
+                    fetchSnapshot();
+                    scheduleReconnect(statusLabel);
                 }
             }
         }
