@@ -5,6 +5,7 @@ A monorepo containing multiple plugins for Jellyfin Server 12.1–12.4:
 - [SaltedDCat Metadata Organizer](jellyfin-plugin-metadata-organizer/README.md) (`metadata-organizer`): Organizes video JPG, NFO, and Trickplay files into subdirectories per library.
 - [SaltedDCat Modern Search](jellyfin-plugin-modern-search/README.md) (`modern-search`): Multilingual title search supporting Simplified/Traditional Chinese, Pinyin, mixed Pinyin, and out-of-order keywords.
 - [SaltedDCat Msg Pusher](jellyfin-plugin-msg-pusher/README.md) (`msg-pusher`): Pushes new dashboard warnings via ServerChan Max.
+- [SaltedDCat Scan Monitor](jellyfin-plugin-scan-monitor/README.md) (`scan-monitor`): Displays real-time library scan and refresh details via official events, log capture, and SSE.
 
 ## Plugin Repository URL
 

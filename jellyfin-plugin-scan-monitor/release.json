@@ -1,0 +1,14 @@
+{
+  "slug": "scan-monitor",
+  "archivePrefix": "ScanMonitor",
+  "category": "General",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.ScanMonitor.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.ScanMonitor.dll"
+  ]
+}

@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SaltedDCat Scan Monitor</title>
+</head>
+<body>
+<div id="scanMonitorPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox,emby-input,emby-select">
+    <style>
+        #scanMonitorPage .sm-wrap {
+            max-width: 1180px;
+        }
+        #scanMonitorPage .sm-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        #scanMonitorPage .sm-title-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        #scanMonitorPage .sm-title-group h2 {
+            margin: 0;
+        }
+        #scanMonitorPage .sm-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.8em;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.1);
+            color: #d6d9df;
+        }
+        #scanMonitorPage .sm-pill-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #9aa0a6;
+        }
+        #scanMonitorPage .sm-pill.is-live .sm-pill-dot {
+            background: #4caf50;
+        }
+        #scanMonitorPage .sm-pill.is-paused .sm-pill-dot {
+            background: #ffb300;
+        }
+        #scanMonitorPage .sm-pill.is-error .sm-pill-dot {
+            background: #ef5350;
+        }
+        #scanMonitorPage .sm-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        #scanMonitorPage .sm-actions .raised {
+            margin: 0;
+        }
+        #scanMonitorPage .sm-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
+        }
+        #scanMonitorPage .sm-hidden {
+            display: none !important;
+        }
+        #scanMonitorPage .sm-task-top {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 0.95em;
+        }
+        #scanMonitorPage .sm-task-meta {
+            font-size: 0.85em;
+            color: rgba(255, 255, 255, 0.72);
+        }
+        #scanMonitorPage .sm-progress-track {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        #scanMonitorPage .sm-progress-bar {
+            height: 100%;
+            width: 0%;
+            background: #00a4dc;
+            transition: width 0.25s ease;
+        }
+        #scanMonitorPage .sm-error-text {
+            margin-top: 8px;
+            color: #ff8a80;
+            font-size: 0.88em;
+            word-break: break-word;
+        }
+        #scanMonitorPage .sm-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        #scanMonitorPage .sm-stat {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            padding: 12px;
+        }
+        #scanMonitorPage .sm-stat-label {
+            font-size: 0.8em;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 4px;
+        }
+        #scanMonitorPage .sm-stat-value {
+            font-size: 1.55em;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+        #scanMonitorPage .sm-stat.is-active .sm-stat-value { color: #4fc3f7; }
+        #scanMonitorPage .sm-stat.is-added .sm-stat-value { color: #81c784; }
+        #scanMonitorPage .sm-stat.is-updated .sm-stat-value { color: #64b5f6; }
+        #scanMonitorPage .sm-stat.is-removed .sm-stat-value { color: #b0bec5; }
+        #scanMonitorPage .sm-stat.is-warning .sm-stat-value { color: #ffd54f; }
+        #scanMonitorPage .sm-stat.is-error .sm-stat-value { color: #ef5350; }
+        #scanMonitorPage .sm-section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 0 0 10px 0;
+            font-size: 1.05em;
+            font-weight: 600;
+        }
+        #scanMonitorPage .sm-active-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        #scanMonitorPage .sm-active-item {
+            background: rgba(0, 0, 0, 0.22);
+            border-left: 3px solid #00a4dc;
+            border-radius: 4px;
+            padding: 8px 12px;
+        }
+        #scanMonitorPage .sm-active-item.is-slow {
+            border-left-color: #ffb300;
+        }
+        #scanMonitorPage .sm-active-item.is-stuck {
+            border-left-color: #ef5350;
+        }
+        #scanMonitorPage .sm-active-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+            align-items: baseline;
+        }
+        #scanMonitorPage .sm-active-name {
+            font-weight: 600;
+            word-break: break-word;
+        }
+        #scanMonitorPage .sm-active-elapsed {
+            font-size: 0.85em;
+            color: #4fc3f7;
+            white-space: nowrap;
+        }
+        #scanMonitorPage .sm-active-item.is-slow .sm-active-elapsed { color: #ffd54f; }
+        #scanMonitorPage .sm-active-item.is-stuck .sm-active-elapsed { color: #ff8a80; }
+        #scanMonitorPage .sm-active-path {
+            font-size: 0.82em;
+            color: rgba(255, 255, 255, 0.65);
+            word-break: break-all;
+            margin-top: 2px;
+        }
+        #scanMonitorPage .sm-filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            align-items: end;
+            margin-bottom: 12px;
+        }
+        #scanMonitorPage .sm-filters .inputContainer,
+        #scanMonitorPage .sm-filters .selectContainer {
+            margin: 0;
+        }
+        #scanMonitorPage .sm-table-wrap {
+            overflow-x: auto;
+        }
+        #scanMonitorPage table.sm-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88em;
+        }
+        #scanMonitorPage .sm-table th,
+        #scanMonitorPage .sm-table td {
+            text-align: left;
+            padding: 8px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            vertical-align: top;
+        }
+        #scanMonitorPage .sm-table th {
+            color: rgba(255, 255, 255, 0.72);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        #scanMonitorPage .sm-col-time {
+            white-space: nowrap;
+            color: rgba(255, 255, 255, 0.78);
+            font-variant-numeric: tabular-nums;
+        }
+        #scanMonitorPage .sm-col-lib {
+            white-space: nowrap;
+        }
+        #scanMonitorPage .sm-col-item {
+            min-width: 220px;
+            word-break: break-word;
+        }
+        #scanMonitorPage .sm-item-path {
+            font-size: 0.85em;
+            color: rgba(255, 255, 255, 0.6);
+            word-break: break-all;
+            margin-top: 2px;
+        }
+        #scanMonitorPage .sm-col-detail {
+            min-width: 220px;
+            word-break: break-word;
+        }
+        #scanMonitorPage .sm-detail-cat {
+            font-size: 0.82em;
+            color: rgba(255, 255, 255, 0.55);
+            margin-top: 2px;
+            word-break: break-all;
+        }
+        #scanMonitorPage .sm-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.82em;
+            font-weight: 600;
+            white-space: nowrap;
+            background: rgba(255, 255, 255, 0.12);
+            color: #e0e0e0;
+        }
+        #scanMonitorPage .sm-badge-added { background: rgba(76, 175, 80, 0.25); color: #a5d6a7; }
+        #scanMonitorPage .sm-badge-updated { background: rgba(33, 150, 243, 0.25); color: #90caf9; }
+        #scanMonitorPage .sm-badge-removed { background: rgba(158, 158, 158, 0.25); color: #cfd8dc; }
+        #scanMonitorPage .sm-badge-refresh_started { background: rgba(0, 164, 220, 0.25); color: #81d4fa; }
+        #scanMonitorPage .sm-badge-refresh_completed { background: rgba(0, 150, 136, 0.25); color: #80cbc4; }
+        #scanMonitorPage .sm-badge-warning { background: rgba(255, 193, 7, 0.25); color: #ffe082; }
+        #scanMonitorPage .sm-badge-error { background: rgba(244, 67, 54, 0.28); color: #ef9a9a; }
+        #scanMonitorPage .sm-badge-task { background: rgba(126, 87, 194, 0.28); color: #d1c4e9; }
+        #scanMonitorPage .sm-empty {
+            color: rgba(255, 255, 255, 0.58);
+            font-size: 0.9em;
+            padding: 10px 0;
+        }
+        #scanMonitorPage .sm-note {
+            font-size: 0.84em;
+            color: rgba(255, 255, 255, 0.65);
+            margin-top: 8px;
+        }
+    </style>
+
+    <div data-role="content">
+        <div class="content-primary sm-wrap">
+            <div class="sm-header">
+                <div class="sm-title-group">
+                    <h2>SaltedDCat Scan Monitor</h2>
+                    <span id="smConnPill" class="sm-pill">
+                        <span class="sm-pill-dot"></span>
+                        <span id="smConnText">连接中…</span>
+                    </span>
+                </div>
+                <div class="sm-actions">
+                    <button is="emby-button" type="button" id="smPauseBtn" class="raised">暂停实时</button>
+                    <button is="emby-button" type="button" id="smRefreshBtn" class="raised">刷新</button>
+                    <button is="emby-button" type="button" id="smClearBtn" class="raised">清空记录</button>
+                    <button is="emby-button" type="button" id="smSettingsToggleBtn" class="raised">设置</button>
+                </div>
+            </div>
+
+            <div id="smSettingsPanel" class="sm-card sm-hidden">
+                <h3 class="sm-section-title"><span>插件设置</span></h3>
+                <form id="smSettingsForm">
+                    <div class="inputContainer">
+                        <input is="emby-input" type="number" name="MaxEntries" label="内存保留最大记录数（100–20000）" min="100" max="20000" step="100">
+                        <div class="fieldDescription">超过上限时自动淘汰最早的记录，避免全量扫描占用过多内存。</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label><input is="emby-checkbox" type="checkbox" name="CaptureLogs"><span>捕获扫描相关的 Warning / Error 日志</span></label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label><input is="emby-checkbox" type="checkbox" name="IncludeUnchanged"><span>记录无变化更新事件（ItemUpdateType.None）</span></label>
+                    </div>
+                    <button is="emby-button" type="submit" id="smSaveBtn" class="raised button-submit">保存设置</button>
+                    <span id="smSaveStatus" class="sm-note" role="status"></span>
+                </form>
+            </div>
+
+            <div class="sm-card">
+                <div class="sm-task-top">
+                    <strong id="smTaskStateText">状态：空闲</strong>
+                    <span id="smTaskMetaText" class="sm-task-meta">尚无扫描记录</span>
+                </div>
+                <div class="sm-progress-track">
+                    <div id="smTaskProgressBar" class="sm-progress-bar"></div>
+                </div>
+                <div id="smTaskError" class="sm-error-text sm-hidden"></div>
+            </div>
+
+            <div class="sm-stats">
+                <div class="sm-stat is-active">
+                    <div class="sm-stat-label">正在刷新</div>
+                    <div id="smStatActive" class="sm-stat-value">0</div>
+                </div>
+                <div class="sm-stat is-added">
+                    <div class="sm-stat-label">新增</div>
+                    <div id="smStatAdded" class="sm-stat-value">0</div>
+                </div>
+                <div class="sm-stat is-updated">
+                    <div class="sm-stat-label">更新</div>
+                    <div id="smStatUpdated" class="sm-stat-value">0</div>
+                </div>
+                <div class="sm-stat is-removed">
+                    <div class="sm-stat-label">移除</div>
+                    <div id="smStatRemoved" class="sm-stat-value">0</div>
+                </div>
+                <div class="sm-stat is-warning">
+                    <div class="sm-stat-label">警告</div>
+                    <div id="smStatWarnings" class="sm-stat-value">0</div>
+                </div>
+                <div class="sm-stat is-error">
+                    <div class="sm-stat-label">错误</div>
+                    <div id="smStatErrors" class="sm-stat-value">0</div>
+                </div>
+            </div>
+
+            <div class="sm-card">
+                <div class="sm-section-title">
+                    <span>当前正在处理</span>
+                    <span id="smActiveCountLabel" class="sm-task-meta">0 项</span>
+                </div>
+                <div id="smActiveList" class="sm-active-list">
+                    <div class="sm-empty">当前没有正在刷新的条目。</div>
+                </div>
+            </div>
+
+            <div class="sm-card">
+                <div class="sm-section-title">
+                    <span>处理结果与告警日志</span>
+                    <span id="smEntryCountLabel" class="sm-task-meta">0 条</span>
+                </div>
+                <div class="sm-filters">
+                    <div class="selectContainer">
+                        <select is="emby-select" id="smKindFilter" label="类型筛选">
+                            <option value="all">全部</option>
+                            <option value="added">新增</option>
+                            <option value="updated">更新</option>
+                            <option value="removed">移除</option>
+                            <option value="refresh">刷新起止</option>
+                            <option value="issues">仅警告 / 错误</option>
+                            <option value="warning">仅警告</option>
+                            <option value="error">仅错误</option>
+                            <option value="task">扫描任务</option>
+                        </select>
+                    </div>
+                    <div class="selectContainer">
+                        <select is="emby-select" id="smLibraryFilter" label="媒体库">
+                            <option value="">全部媒体库</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" id="smSearchInput" type="text" label="关键词搜索" placeholder="文件名、路径、详情或分类…">
+                    </div>
+                </div>
+                <div class="sm-table-wrap">
+                    <table class="sm-table">
+                        <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>状态</th>
+                            <th>媒体库</th>
+                            <th>名称 / 路径</th>
+                            <th>详情 / 日志分类</th>
+                        </tr>
+                        </thead>
+                        <tbody id="smEntryBody"></tbody>
+                    </table>
+                </div>
+                <div id="smEmptyEntries" class="sm-empty">暂无匹配的记录。</div>
+                <div class="sm-note">说明：本插件基于 Jellyfin 官方事件与日志捕获（方案 A，零侵入）。单文件内部刮削/ffprobe 耗时若未触发刷新进度事件，可在「警告 / 错误」筛选中查看关联异常日志。</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        const pluginId = '4f8a2c6e-91b5-4d3a-8c7e-2e5b9a1f6d30';
+        const page = document.getElementById('scanMonitorPage');
+
+        const connPill = page.querySelector('#smConnPill');
+        const connText = page.querySelector('#smConnText');
+        const pauseBtn = page.querySelector('#smPauseBtn');
+        const refreshBtn = page.querySelector('#smRefreshBtn');
+        const clearBtn = page.querySelector('#smClearBtn');
+        const settingsToggleBtn = page.querySelector('#smSettingsToggleBtn');
+        const settingsPanel = page.querySelector('#smSettingsPanel');
+        const settingsForm = page.querySelector('#smSettingsForm');
+        const saveBtn = page.querySelector('#smSaveBtn');
+        const saveStatus = page.querySelector('#smSaveStatus');
+
+        const taskStateText = page.querySelector('#smTaskStateText');
+        const taskMetaText = page.querySelector('#smTaskMetaText');
+        const taskProgressBar = page.querySelector('#smTaskProgressBar');
+        const taskError = page.querySelector('#smTaskError');
+
+        const statActive = page.querySelector('#smStatActive');
+        const statAdded = page.querySelector('#smStatAdded');
+        const statUpdated = page.querySelector('#smStatUpdated');
+        const statRemoved = page.querySelector('#smStatRemoved');
+        const statWarnings = page.querySelector('#smStatWarnings');
+        const statErrors = page.querySelector('#smStatErrors');
+
+        const activeCountLabel = page.querySelector('#smActiveCountLabel');
+        const activeList = page.querySelector('#smActiveList');
+
+        const kindFilter = page.querySelector('#smKindFilter');
+        const libraryFilter = page.querySelector('#smLibraryFilter');
+        const searchInput = page.querySelector('#smSearchInput');
+        const entryCountLabel = page.querySelector('#smEntryCountLabel');
+        const entryBody = page.querySelector('#smEntryBody');
+        const emptyEntries = page.querySelector('#smEmptyEntries');
+
+        const kindLabels = {
+            added: '新增',
+            updated: '更新',
+            removed: '移除',
+            refresh_started: '开始刷新',
+            refresh_completed: '刷新完成',
+            warning: '警告',
+            error: '错误',
+            task: '任务'
+        };
+
+        let config = null;
+        let isPageVisible = false;
+        let isPaused = false;
+        let sseAbort = null;
+        let reconnectTimer = null;
+        let tickTimer = null;
+        let searchTimer = null;
+        let reconnectAttempt = 0;
+
+        let serverClockOffsetMs = 0;
+        let currentTask = null;
+        let currentCounters = { added: 0, updated: 0, removed: 0, warnings: 0, errors: 0 };
+        let currentActive = [];
+        let currentEntries = [];
+        let knownLibraries = new Set();
+        const maxRenderedRows = 300;
+
+        function setConnState(mode, text) {
+            connPill.classList.remove('is-live', 'is-paused', 'is-error');
+            if (mode) connPill.classList.add(mode);
+            connText.textContent = text;
+        }
+
+        function formatTime(iso) {
+            if (!iso) return '-';
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '-';
+            return d.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        function formatDateTime(iso) {
+            if (!iso) return '-';
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '-';
+            return d.toLocaleString([], { hour12: false });
+        }
+
+        function formatElapsed(startIso) {
+            const startMs = new Date(startIso).getTime();
+            if (Number.isNaN(startMs)) return { text: '-', seconds: 0 };
+            const nowMs = Date.now() + serverClockOffsetMs;
+            const sec = Math.max(0, (nowMs - startMs) / 1000);
+            if (sec >= 60) {
+                const m = Math.floor(sec / 60);
+                const s = Math.floor(sec % 60);
+                return { text: m + 'm ' + String(s).padStart(2, '0') + 's', seconds: sec };
+            }
+            return { text: sec.toFixed(1) + 's', seconds: sec };
+        }
+
+        function matchesFilters(entry) {
+            const kind = kindFilter.value || 'all';
+            const entryKind = entry.kind || '';
+            if (kind === 'issues' && entryKind !== 'warning' && entryKind !== 'error') return false;
+            else if (kind === 'refresh' && entryKind !== 'refresh_started' && entryKind !== 'refresh_completed') return false;
+            else if (kind !== 'all' && kind !== 'issues' && kind !== 'refresh' && entryKind !== kind) return false;
+
+            const lib = libraryFilter.value || '';
+            if (lib && (entry.libraryName || '').toLowerCase() !== lib.toLowerCase()) return false;
+
+            const q = (searchInput.value || '').trim().toLowerCase();
+            if (q) {
+                const hay = [
+                    entry.itemName || '',
+                    entry.path || '',
+                    entry.detail || '',
+                    entry.libraryName || '',
+                    entry.category || ''
+                ].join(' ').toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        }
+
+        function syncLibraries(libs) {
+            let changed = false;
+            for (const lib of libs || []) {
+                if (lib && !knownLibraries.has(lib)) {
+                    knownLibraries.add(lib);
+                    changed = true;
+                }
+            }
+            if (!changed) return;
+            const selected = libraryFilter.value;
+            while (libraryFilter.options.length > 1) {
+                libraryFilter.remove(1);
+            }
+            Array.from(knownLibraries).sort((a, b) => a.localeCompare(b)).forEach(lib => {
+                const opt = document.createElement('option');
+                opt.value = lib;
+                opt.textContent = lib;
+                libraryFilter.appendChild(opt);
+            });
+            libraryFilter.value = selected;
+        }
+
+        function renderTaskAndStats() {
+            const task = currentTask || {};
+            const running = Boolean(task.isScanRunning);
+            const pct = typeof task.progress === 'number' && Number.isFinite(task.progress)
+                ? Math.max(0, Math.min(100, task.progress))
+                : 0;
+
+            taskStateText.textContent = running
+                ? '状态：扫描进行中' + (task.progress != null ? '（' + pct.toFixed(1) + '%）' : '')
+                : '状态：空闲';
+
+            const parts = [];
+            if (running && task.startedUtc) {
+                parts.push('开始于 ' + formatTime(task.startedUtc));
+                parts.push('已运行 ' + formatElapsed(task.startedUtc).text);
+            } else if (task.lastCompletedUtc) {
+                parts.push('上次完成 ' + formatDateTime(task.lastCompletedUtc));
+                if (task.lastResultStatus) parts.push('结果：' + task.lastResultStatus);
+            } else {
+                parts.push('尚无扫描记录');
+            }
+            taskMetaText.textContent = parts.join(' · ');
+            taskProgressBar.style.width = (running || task.progress === 100) ? pct + '%' : '0%';
+
+            if (task.lastErrorMessage) {
+                taskError.textContent = '最近错误：' + task.lastErrorMessage;
+                taskError.classList.remove('sm-hidden');
+            } else {
+                taskError.textContent = '';
+                taskError.classList.add('sm-hidden');
+            }
+
+            statActive.textContent = String(currentActive.length);
+            statAdded.textContent = String(currentCounters.added || 0);
+            statUpdated.textContent = String(currentCounters.updated || 0);
+            statRemoved.textContent = String(currentCounters.removed || 0);
+            statWarnings.textContent = String(currentCounters.warnings || 0);
+            statErrors.textContent = String(currentCounters.errors || 0);
+        }
+
+        function renderActiveList() {
+            activeCountLabel.textContent = currentActive.length + ' 项';
+            activeList.textContent = '';
+            if (!currentActive.length) {
+                const empty = document.createElement('div');
+                empty.className = 'sm-empty';
+                empty.textContent = '当前没有正在刷新的条目。';
+                activeList.appendChild(empty);
+                return;
+            }
+
+            for (const item of currentActive) {
+                const elapsed = formatElapsed(item.startedUtc);
+                const card = document.createElement('div');
+                card.className = 'sm-active-item';
+                if (elapsed.seconds >= 60) card.classList.add('is-stuck');
+                else if (elapsed.seconds >= 20) card.classList.add('is-slow');
+
+                const top = document.createElement('div');
+                top.className = 'sm-active-row';
+
+                const nameEl = document.createElement('span');
+                nameEl.className = 'sm-active-name';
+                const prefix = item.libraryName ? '[' + item.libraryName + '] ' : '';
+                nameEl.textContent = prefix + (item.name || item.itemType || '未知条目');
+
+                const right = document.createElement('span');
+                right.className = 'sm-active-elapsed';
+                const pct = typeof item.progress === 'number' && item.progress > 0
+                    ? item.progress.toFixed(0) + '% · '
+                    : '';
+                right.textContent = pct + '已耗时 ' + elapsed.text;
+
+                top.appendChild(nameEl);
+                top.appendChild(right);
+                card.appendChild(top);
+
+                if (item.path) {
+                    const pathEl = document.createElement('div');
+                    pathEl.className = 'sm-active-path';
+                    pathEl.textContent = item.path;
+                    card.appendChild(pathEl);
+                }
+
+                activeList.appendChild(card);
+            }
+        }
+
+        function buildEntryRow(entry) {
+            const tr = document.createElement('tr');
+
+            const tdTime = document.createElement('td');
+            tdTime.className = 'sm-col-time';
+            tdTime.textContent = formatTime(entry.timestampUtc);
+            tr.appendChild(tdTime);
+
+            const tdKind = document.createElement('td');
+            const badge = document.createElement('span');
+            const kind = entry.kind || 'task';
+            badge.className = 'sm-badge sm-badge-' + kind.replace(/[^a-z_]/gi, '');
+            badge.textContent = kindLabels[kind] || kind;
+            tdKind.appendChild(badge);
+            tr.appendChild(tdKind);
+
+            const tdLib = document.createElement('td');
+            tdLib.className = 'sm-col-lib';
+            tdLib.textContent = entry.libraryName || '-';
+            tr.appendChild(tdLib);
+
+            const tdItem = document.createElement('td');
+            tdItem.className = 'sm-col-item';
+            const nameDiv = document.createElement('div');
+            nameDiv.textContent = entry.itemName || '-';
+            tdItem.appendChild(nameDiv);
+            if (entry.path) {
+                const pathDiv = document.createElement('div');
+                pathDiv.className = 'sm-item-path';
+                pathDiv.textContent = entry.path;
+                tdItem.appendChild(pathDiv);
+            }
+            tr.appendChild(tdItem);
+
+            const tdDetail = document.createElement('td');
+            tdDetail.className = 'sm-col-detail';
+            const detailDiv = document.createElement('div');
+            detailDiv.textContent = entry.detail || '-';
+            tdDetail.appendChild(detailDiv);
+            if (entry.category) {
+                const catDiv = document.createElement('div');
+                catDiv.className = 'sm-detail-cat';
+                catDiv.textContent = entry.category;
+                tdDetail.appendChild(catDiv);
+            }
+            tr.appendChild(tdDetail);
+
+            return tr;
+        }
+
+        function renderEntries() {
+            const visible = currentEntries.slice(0, maxRenderedRows);
+            entryCountLabel.textContent = visible.length + ' 条';
+            entryBody.textContent = '';
+            if (!visible.length) {
+                emptyEntries.classList.remove('sm-hidden');
+                return;
+            }
+            emptyEntries.classList.add('sm-hidden');
+            const frag = document.createDocumentFragment();
+            for (const entry of visible) {
+                frag.appendChild(buildEntryRow(entry));
+            }
+            entryBody.appendChild(frag);
+        }
+
+        function applyStatePayload(data) {
+            if (data.serverTimeUtc) {
+                const srv = new Date(data.serverTimeUtc).getTime();
+                if (!Number.isNaN(srv)) serverClockOffsetMs = srv - Date.now();
+            }
+            if (data.task) currentTask = data.task;
+            if (data.counters) currentCounters = data.counters;
+            if (Array.isArray(data.activeRefreshes)) {
+                currentActive = data.activeRefreshes;
+                syncLibraries(currentActive.map(a => a.libraryName));
+            }
+            renderTaskAndStats();
+            renderActiveList();
+        }
+
+        function applySnapshot(snapshot) {
+            if (Array.isArray(snapshot.libraries)) {
+                syncLibraries(snapshot.libraries);
+            }
+            applyStatePayload(snapshot);
+            currentEntries = Array.isArray(snapshot.entries) ? snapshot.entries : [];
+            renderEntries();
+        }
+
+        function hasActiveFilter() {
+            return (kindFilter.value && kindFilter.value !== 'all') ||
+                Boolean(libraryFilter.value) ||
+                Boolean((searchInput.value || '').trim());
+        }
+
+        async function fetchSnapshot() {
+            const params = new URLSearchParams();
+            params.set('limit', String(maxRenderedRows));
+            if (kindFilter.value && kindFilter.value !== 'all') params.set('kind', kindFilter.value);
+            if (libraryFilter.value) params.set('library', libraryFilter.value);
+            const q = (searchInput.value || '').trim();
+            if (q) params.set('search', q);
+
+            try {
+                const snapshot = await ApiClient.getJSON(ApiClient.getUrl('ScanMonitor/Snapshot?' + params.toString()));
+                applySnapshot(snapshot);
+            } catch {
+                setConnState('is-error', '读取快照失败');
+            }
+        }
+
+        function handleSseEvent(eventType, rawData) {
+            if (!rawData) return;
+            let data;
+            try {
+                data = JSON.parse(rawData);
+            } catch {
+                return;
+            }
+
+            if (eventType === 'snapshot') {
+                if (hasActiveFilter()) {
+                    applyStatePayload(data);
+                    if (Array.isArray(data.libraries)) syncLibraries(data.libraries);
+                    fetchSnapshot();
+                } else {
+                    applySnapshot(data);
+                }
+                return;
+            }
+
+            if (eventType === 'state') {
+                applyStatePayload(data);
+                return;
+            }
+
+            if (eventType === 'reset') {
+                applyStatePayload(data);
+                currentEntries = [];
+                renderEntries();
+                return;
+            }
+
+            if (eventType === 'entry') {
+                if (data.libraryName) syncLibraries([data.libraryName]);
+                if (!matchesFilters(data)) return;
+                currentEntries.unshift(data);
+                if (currentEntries.length > maxRenderedRows) {
+                    currentEntries.length = maxRenderedRows;
+                }
+                emptyEntries.classList.add('sm-hidden');
+                entryBody.insertBefore(buildEntryRow(data), entryBody.firstChild);
+                while (entryBody.children.length > maxRenderedRows) {
+                    entryBody.removeChild(entryBody.lastChild);
+                }
+                entryCountLabel.textContent = entryBody.children.length + ' 条';
+            }
+        }
+
+        function stopSse() {
+            if (reconnectTimer) {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = null;
+            }
+            if (sseAbort) {
+                sseAbort.abort();
+                sseAbort = null;
+            }
+        }
+
+        function scheduleReconnect() {
+            if (!isPageVisible || isPaused) return;
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            const delay = Math.min(10000, 1000 * Math.pow(2, reconnectAttempt));
+            reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
+            setConnState('is-error', '连接断开，重连中…');
+            reconnectTimer = setTimeout(startSse, delay);
+        }
+
+        async function startSse() {
+            stopSse();
+            if (!isPageVisible || isPaused) return;
+
+            const controller = new AbortController();
+            sseAbort = controller;
+            setConnState('', '正在连接实时流…');
+
+            const headers = { 'Accept': 'text/event-stream' };
+            if (typeof ApiClient.accessToken === 'function' && ApiClient.accessToken()) {
+                headers['X-Emby-Token'] = ApiClient.accessToken();
+            }
+
+            try {
+                const response = await fetch(ApiClient.getUrl('ScanMonitor/Events'), {
+                    method: 'GET',
+                    headers,
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                if (!response.ok || !response.body) {
+                    throw new Error('HTTP ' + response.status);
+                }
+
+                reconnectAttempt = 0;
+                setConnState('is-live', '实时已连接');
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
+
+                while (!controller.signal.aborted) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    buffer = buffer.replace(/\r\n/g, '\n');
+
+                    let boundary;
+                    while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+                        const rawEvent = buffer.slice(0, boundary);
+                        buffer = buffer.slice(boundary + 2);
+                        let eventType = 'message';
+                        const dataLines = [];
+                        for (const line of rawEvent.split('\n')) {
+                            if (!line || line.startsWith(':')) continue;
+                            if (line.startsWith('event:')) {
+                                eventType = line.slice(6).trim();
+                            } else if (line.startsWith('data:')) {
+                                dataLines.push(line.slice(5).trimStart());
+                            }
+                        }
+                        if (dataLines.length > 0) {
+                            handleSseEvent(eventType, dataLines.join('\n'));
+                        }
+                    }
+                }
+
+                if (!controller.signal.aborted) {
+                    scheduleReconnect();
+                }
+            } catch {
+                if (!controller.signal.aborted) {
+                    scheduleReconnect();
+                }
+            }
+        }
+
+        async function loadConfig() {
+            saveStatus.textContent = '';
+            try {
+                config = await ApiClient.getPluginConfiguration(pluginId);
+                settingsForm.elements.MaxEntries.value = config.MaxEntries ?? 2000;
+                settingsForm.elements.CaptureLogs.checked = config.CaptureLogs !== false;
+                settingsForm.elements.IncludeUnchanged.checked = Boolean(config.IncludeUnchanged);
+            } catch {
+                saveStatus.textContent = '读取配置失败';
+            }
+        }
+
+        pauseBtn.addEventListener('click', () => {
+            isPaused = !isPaused;
+            if (isPaused) {
+                stopSse();
+                pauseBtn.textContent = '恢复实时';
+                setConnState('is-paused', '已暂停实时');
+            } else {
+                pauseBtn.textContent = '暂停实时';
+                startSse();
+            }
+        });
+
+        refreshBtn.addEventListener('click', () => {
+            fetchSnapshot();
+        });
+
+        clearBtn.addEventListener('click', async () => {
+            clearBtn.disabled = true;
+            try {
+                await ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('ScanMonitor/Clear')
+                });
+                currentEntries = [];
+                currentCounters = { added: 0, updated: 0, removed: 0, warnings: 0, errors: 0 };
+                renderTaskAndStats();
+                renderEntries();
+            } catch {
+                setConnState('is-error', '清空失败');
+            } finally {
+                clearBtn.disabled = false;
+            }
+        });
+
+        settingsToggleBtn.addEventListener('click', () => {
+            const hidden = settingsPanel.classList.toggle('sm-hidden');
+            if (!hidden) loadConfig();
+        });
+
+        settingsForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!config) return;
+            const maxVal = parseInt(settingsForm.elements.MaxEntries.value, 10);
+            config.MaxEntries = Number.isFinite(maxVal) ? Math.max(100, Math.min(20000, maxVal)) : 2000;
+            config.CaptureLogs = settingsForm.elements.CaptureLogs.checked;
+            config.IncludeUnchanged = settingsForm.elements.IncludeUnchanged.checked;
+            saveBtn.disabled = true;
+            saveStatus.textContent = '保存中…';
+            try {
+                const res = await ApiClient.updatePluginConfiguration(pluginId, config);
+                saveStatus.textContent = '已保存';
+                if (typeof Dashboard !== 'undefined' && Dashboard.processPluginConfigurationUpdateResult) {
+                    Dashboard.processPluginConfigurationUpdateResult(res);
+                }
+            } catch {
+                saveStatus.textContent = '保存失败';
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+
+        kindFilter.addEventListener('change', fetchSnapshot);
+        libraryFilter.addEventListener('change', fetchSnapshot);
+        searchInput.addEventListener('input', () => {
+            if (searchTimer) clearTimeout(searchTimer);
+            searchTimer = setTimeout(fetchSnapshot, 250);
+        });
+
+        function onShow() {
+            if (isPageVisible) return;
+            isPageVisible = true;
+            if (tickTimer) clearInterval(tickTimer);
+            tickTimer = setInterval(() => {
+                if (isPageVisible && (currentActive.length > 0 || (currentTask && currentTask.isScanRunning))) {
+                    renderTaskAndStats();
+                    renderActiveList();
+                }
+            }, 1000);
+            if (!isPaused) startSse();
+            else fetchSnapshot();
+        }
+
+        function onHide() {
+            isPageVisible = false;
+            stopSse();
+            if (tickTimer) {
+                clearInterval(tickTimer);
+                tickTimer = null;
+            }
+            if (searchTimer) {
+                clearTimeout(searchTimer);
+                searchTimer = null;
+            }
+        }
+
+        page.addEventListener('pageshow', onShow);
+        page.addEventListener('viewshow', onShow);
+        page.addEventListener('pagehide', onHide);
+        page.addEventListener('viewhide', onHide);
+    })();
+    </script>
+</div>
+</body>
+</html>

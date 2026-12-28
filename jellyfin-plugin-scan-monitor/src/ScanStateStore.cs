@@ -1,0 +1,735 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Channels;
+using MediaBrowser.Controller.Library;
+
+namespace Jellyfin.Plugin.ScanMonitor;
+
+public sealed class ScanStateStore
+{
+    private const int SubscriberQueueCapacity = 256;
+    private static readonly TimeSpan LogDedupWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan StateBroadcastThrottle = TimeSpan.FromMilliseconds(200);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private readonly Lock _gate = new();
+    private readonly int? _maxEntriesOverride;
+    private readonly LinkedList<ScanEntry> _entries = new();
+    private readonly Dictionary<Guid, ActiveRefreshInfo> _activeRefreshes = new();
+    private readonly Dictionary<(string Level, string Category, string Message), DateTime> _recentLogs = new();
+    private readonly ConcurrentDictionary<Guid, Channel<SseMessage>> _subscribers = new();
+
+    private long _seq;
+    private long _added;
+    private long _updated;
+    private long _removed;
+    private long _refreshStarted;
+    private long _refreshCompleted;
+    private long _warnings;
+    private long _errors;
+    private DateTime _lastStateBroadcastUtc = DateTime.MinValue;
+    private TaskStatusSnapshot _taskStatus = new(
+        IsScanRunning: false,
+        TaskName: null,
+        TaskKey: null,
+        State: "Idle",
+        Progress: null,
+        StartedUtc: null,
+        LastCompletedUtc: null,
+        LastResultStatus: null,
+        LastErrorMessage: null);
+
+    public ScanStateStore() : this(null)
+    {
+    }
+
+    internal ScanStateStore(int? maxEntriesOverride)
+    {
+        _maxEntriesOverride = maxEntriesOverride;
+    }
+
+    public bool HasActiveWork
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _taskStatus.IsScanRunning || _activeRefreshes.Count > 0;
+            }
+        }
+    }
+
+    internal int EffectiveMaxEntries =>
+        Math.Clamp(_maxEntriesOverride ?? Plugin.Settings.MaxEntries, 100, 20000);
+
+    internal ScanEntry RecordItemEvent(
+        string kind,
+        Guid itemId,
+        string name,
+        string path,
+        string itemType,
+        string libraryName,
+        string detail,
+        DateTime? timestampUtc = null)
+    {
+        ScanEntry entry;
+        string? stateJson = null;
+        lock (_gate)
+        {
+            switch (kind)
+            {
+                case "added":
+                    _added++;
+                    break;
+                case "updated":
+                    _updated++;
+                    break;
+                case "removed":
+                    _removed++;
+                    break;
+            }
+
+            entry = AppendEntryLocked(
+                timestampUtc ?? DateTime.UtcNow,
+                kind,
+                name,
+                path,
+                itemType,
+                libraryName,
+                detail,
+                category: null,
+                itemId: itemId == Guid.Empty ? null : itemId);
+            stateJson = BuildThrottledStateJsonLocked(force: false);
+        }
+
+        Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return entry;
+    }
+
+    internal ScanEntry RecordRefreshStarted(
+        Guid itemId,
+        string name,
+        string path,
+        string itemType,
+        string libraryName,
+        DateTime? timestampUtc = null)
+    {
+        var now = timestampUtc ?? DateTime.UtcNow;
+        ScanEntry entry;
+        string stateJson;
+        lock (_gate)
+        {
+            _activeRefreshes[itemId] = new ActiveRefreshInfo(
+                itemId,
+                name,
+                path,
+                itemType,
+                libraryName,
+                Progress: 0,
+                StartedUtc: now,
+                UpdatedUtc: now);
+            _refreshStarted++;
+            entry = AppendEntryLocked(
+                now,
+                "refresh_started",
+                name,
+                path,
+                itemType,
+                libraryName,
+                "开始刷新元数据",
+                category: null,
+                itemId: itemId == Guid.Empty ? null : itemId);
+            stateJson = BuildThrottledStateJsonLocked(force: true)!;
+        }
+
+        Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        Broadcast("state", stateJson);
+        return entry;
+    }
+
+    internal void RecordRefreshProgress(
+        Guid itemId,
+        string name,
+        string path,
+        string itemType,
+        string libraryName,
+        double progress,
+        DateTime? timestampUtc = null)
+    {
+        var now = timestampUtc ?? DateTime.UtcNow;
+        var clamped = double.IsFinite(progress) ? Math.Clamp(progress, 0, 100) : 0;
+        string? stateJson;
+        lock (_gate)
+        {
+            if (_activeRefreshes.TryGetValue(itemId, out var existing))
+            {
+                _activeRefreshes[itemId] = existing with
+                {
+                    Name = string.IsNullOrWhiteSpace(name) ? existing.Name : name,
+                    Path = string.IsNullOrWhiteSpace(path) ? existing.Path : path,
+                    ItemType = string.IsNullOrWhiteSpace(itemType) ? existing.ItemType : itemType,
+                    LibraryName = string.IsNullOrWhiteSpace(libraryName) ? existing.LibraryName : libraryName,
+                    Progress = clamped,
+                    UpdatedUtc = now
+                };
+            }
+            else
+            {
+                _activeRefreshes[itemId] = new ActiveRefreshInfo(
+                    itemId,
+                    name,
+                    path,
+                    itemType,
+                    libraryName,
+                    clamped,
+                    StartedUtc: now,
+                    UpdatedUtc: now);
+            }
+
+            stateJson = BuildThrottledStateJsonLocked(force: false);
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+    }
+
+    internal ScanEntry RecordRefreshCompleted(
+        Guid itemId,
+        string name,
+        string path,
+        string itemType,
+        string libraryName,
+        DateTime? timestampUtc = null)
+    {
+        var now = timestampUtc ?? DateTime.UtcNow;
+        ScanEntry entry;
+        string stateJson;
+        lock (_gate)
+        {
+            string detail = "刷新完成";
+            if (_activeRefreshes.Remove(itemId, out var existing))
+            {
+                var elapsed = now - existing.StartedUtc;
+                if (elapsed >= TimeSpan.Zero)
+                {
+                    detail = $"刷新完成（耗时 {FormatDuration(elapsed)}）";
+                }
+            }
+
+            _refreshCompleted++;
+            entry = AppendEntryLocked(
+                now,
+                "refresh_completed",
+                name,
+                path,
+                itemType,
+                libraryName,
+                detail,
+                category: null,
+                itemId: itemId == Guid.Empty ? null : itemId);
+            stateJson = BuildThrottledStateJsonLocked(force: true)!;
+        }
+
+        Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        Broadcast("state", stateJson);
+        return entry;
+    }
+
+    internal void UpdateTaskStatus(
+        TaskStatusSnapshot status,
+        bool recordEntry = false,
+        string? entryDetail = null,
+        bool forceBroadcast = true)
+    {
+        ScanEntry? entry = null;
+        string? stateJson;
+        lock (_gate)
+        {
+            _taskStatus = status;
+            if (recordEntry && !string.IsNullOrWhiteSpace(entryDetail))
+            {
+                var kind = string.Equals(status.LastResultStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+                    ? "error"
+                    : "task";
+                entry = AppendEntryLocked(
+                    DateTime.UtcNow,
+                    kind,
+                    status.TaskName ?? "媒体库扫描",
+                    string.Empty,
+                    "ScheduledTask",
+                    string.Empty,
+                    entryDetail,
+                    category: status.TaskKey,
+                    itemId: null);
+            }
+
+            stateJson = BuildThrottledStateJsonLocked(force: forceBroadcast);
+        }
+
+        if (entry is not null)
+        {
+            Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+    }
+
+    internal bool RecordLog(DateTime timestampUtc, string level, string category, string message)
+    {
+        var normalized = ScanLogFilter.NormalizeLevel(level);
+        if (normalized.Length == 0 || string.IsNullOrWhiteSpace(message))
+        {
+            return false;
+        }
+
+        var trimmedMessage = message.Length > 2000 ? message[..2000] + "…" : message;
+        var dedupKey = (normalized, category, trimmedMessage);
+
+        ScanEntry entry;
+        string? stateJson;
+        lock (_gate)
+        {
+            var now = DateTime.UtcNow;
+            PruneRecentLogsLocked(now);
+            if (_recentLogs.TryGetValue(dedupKey, out var lastSeen) && now - lastSeen < LogDedupWindow)
+            {
+                return false;
+            }
+
+            _recentLogs[dedupKey] = now;
+            if (normalized == "error")
+            {
+                _errors++;
+            }
+            else
+            {
+                _warnings++;
+            }
+
+            entry = AppendEntryLocked(
+                timestampUtc,
+                normalized,
+                ExtractShortCategory(category),
+                string.Empty,
+                "Log",
+                string.Empty,
+                trimmedMessage,
+                category: category,
+                itemId: null);
+            stateJson = BuildThrottledStateJsonLocked(force: false);
+        }
+
+        Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return true;
+    }
+
+    internal int PruneStaleRefreshes(TimeSpan maxAge, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var removed = 0;
+        string? stateJson = null;
+        lock (_gate)
+        {
+            List<Guid>? staleIds = null;
+            foreach (var pair in _activeRefreshes)
+            {
+                if (now - pair.Value.StartedUtc > maxAge && now - pair.Value.UpdatedUtc > maxAge)
+                {
+                    staleIds ??= [];
+                    staleIds.Add(pair.Key);
+                }
+            }
+
+            if (staleIds is not null)
+            {
+                foreach (var id in staleIds)
+                {
+                    if (_activeRefreshes.Remove(id))
+                    {
+                        removed++;
+                    }
+                }
+
+                stateJson = BuildThrottledStateJsonLocked(force: true);
+            }
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return removed;
+    }
+
+    internal void SyncScanRunning(bool isScanRunning)
+    {
+        string? stateJson = null;
+        lock (_gate)
+        {
+            if (_taskStatus.IsScanRunning == isScanRunning)
+            {
+                return;
+            }
+
+            _taskStatus = _taskStatus with
+            {
+                IsScanRunning = isScanRunning,
+                State = isScanRunning ? "Running" : "Idle"
+            };
+            stateJson = BuildThrottledStateJsonLocked(force: true);
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+    }
+
+    public ScanSnapshot GetSnapshot(
+        string? kind = null,
+        string? library = null,
+        string? search = null,
+        int limit = 300,
+        long afterSeq = 0)
+    {
+        var clampedLimit = Math.Clamp(limit, 1, 2000);
+        var kindFilter = kind?.Trim();
+        var libFilter = library?.Trim();
+        var searchFilter = search?.Trim();
+
+        lock (_gate)
+        {
+            var libraries = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var active in _activeRefreshes.Values)
+            {
+                if (!string.IsNullOrWhiteSpace(active.LibraryName))
+                {
+                    libraries.Add(active.LibraryName);
+                }
+            }
+
+            var filtered = new List<ScanEntry>(Math.Min(clampedLimit, _entries.Count));
+            for (var node = _entries.Last; node is not null; node = node.Previous)
+            {
+                var entry = node.Value;
+                if (!string.IsNullOrWhiteSpace(entry.LibraryName))
+                {
+                    libraries.Add(entry.LibraryName);
+                }
+
+                if (afterSeq > 0 && entry.Seq <= afterSeq)
+                {
+                    continue;
+                }
+
+                if (filtered.Count >= clampedLimit)
+                {
+                    continue;
+                }
+
+                if (!MatchesKind(entry.Kind, kindFilter))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(libFilter) &&
+                    !string.Equals(entry.LibraryName, libFilter, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(searchFilter) && !MatchesSearch(entry, searchFilter))
+                {
+                    continue;
+                }
+
+                filtered.Add(entry);
+            }
+
+            var activeList = _activeRefreshes.Values
+                .OrderBy(a => a.StartedUtc)
+                .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            return new ScanSnapshot(
+                LatestSeq: _seq,
+                ServerTimeUtc: DateTime.UtcNow,
+                Task: _taskStatus,
+                Counters: BuildCountersLocked(),
+                ActiveRefreshes: activeList,
+                Entries: filtered,
+                Libraries: libraries.ToArray());
+        }
+    }
+
+    public void Clear()
+    {
+        string resetJson;
+        lock (_gate)
+        {
+            _entries.Clear();
+            _recentLogs.Clear();
+            _added = 0;
+            _updated = 0;
+            _removed = 0;
+            _refreshStarted = 0;
+            _refreshCompleted = 0;
+            _warnings = 0;
+            _errors = 0;
+            resetJson = BuildStatePayloadJsonLocked();
+        }
+
+        Broadcast("reset", resetJson);
+    }
+
+    internal (Guid Id, ChannelReader<SseMessage> Reader) OpenSubscription()
+    {
+        var id = Guid.NewGuid();
+        var channel = Channel.CreateBounded<SseMessage>(new BoundedChannelOptions(SubscriberQueueCapacity)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false
+        });
+        _subscribers[id] = channel;
+        return (id, channel.Reader);
+    }
+
+    internal void CloseSubscription(Guid id)
+    {
+        if (_subscribers.TryRemove(id, out var channel))
+        {
+            channel.Writer.TryComplete();
+        }
+    }
+
+    internal async IAsyncEnumerable<SseMessage> Subscribe([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var (id, reader) = OpenSubscription();
+        try
+        {
+            await foreach (var message in reader.ReadAllAsync(cancellationToken))
+            {
+                yield return message;
+            }
+        }
+        finally
+        {
+            CloseSubscription(id);
+        }
+    }
+
+    internal static string FormatUpdateReason(ItemUpdateType reason)
+    {
+        if (reason == ItemUpdateType.None)
+        {
+            return "无变化";
+        }
+
+        var parts = new List<string>(4);
+        foreach (var flag in Enum.GetValues<ItemUpdateType>())
+        {
+            if (flag == ItemUpdateType.None || !reason.HasFlag(flag))
+            {
+                continue;
+            }
+
+            var label = flag.ToString() switch
+            {
+                "MetadataDownload" => "元数据下载",
+                "MetadataImport" => "元数据导入",
+                "MetadataEdit" => "元数据编辑",
+                "ImageUpdate" => "图片更新",
+                "LocalShare" => "本地共享",
+                "OtherUser" => "用户数据",
+                "None" => null,
+                var other => other
+            };
+
+            if (!string.IsNullOrEmpty(label) && !parts.Contains(label))
+            {
+                parts.Add(label);
+            }
+        }
+
+        return parts.Count > 0 ? string.Join(" / ", parts) : reason.ToString();
+    }
+
+    private ScanEntry AppendEntryLocked(
+        DateTime timestampUtc,
+        string kind,
+        string itemName,
+        string path,
+        string itemType,
+        string libraryName,
+        string detail,
+        string? category,
+        Guid? itemId)
+    {
+        var entry = new ScanEntry(
+            Seq: ++_seq,
+            TimestampUtc: timestampUtc,
+            Kind: kind,
+            ItemName: itemName,
+            Path: path,
+            ItemType: itemType,
+            LibraryName: libraryName,
+            Detail: detail,
+            Category: category,
+            ItemId: itemId);
+
+        _entries.AddLast(entry);
+        var max = EffectiveMaxEntries;
+        while (_entries.Count > max)
+        {
+            _entries.RemoveFirst();
+        }
+
+        return entry;
+    }
+
+    private string? BuildThrottledStateJsonLocked(bool force)
+    {
+        var now = DateTime.UtcNow;
+        if (!force && now - _lastStateBroadcastUtc < StateBroadcastThrottle)
+        {
+            return null;
+        }
+
+        _lastStateBroadcastUtc = now;
+        return BuildStatePayloadJsonLocked();
+    }
+
+    private string BuildStatePayloadJsonLocked()
+    {
+        var activeList = _activeRefreshes.Values
+            .OrderBy(a => a.StartedUtc)
+            .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return JsonSerializer.Serialize(new
+        {
+            latestSeq = _seq,
+            serverTimeUtc = DateTime.UtcNow,
+            task = _taskStatus,
+            counters = BuildCountersLocked(),
+            activeRefreshes = activeList
+        }, JsonOptions);
+    }
+
+    private ScanCounters BuildCountersLocked() => new(
+        Added: _added,
+        Updated: _updated,
+        Removed: _removed,
+        RefreshStarted: _refreshStarted,
+        RefreshCompleted: _refreshCompleted,
+        Warnings: _warnings,
+        Errors: _errors);
+
+    private void PruneRecentLogsLocked(DateTime now)
+    {
+        if (_recentLogs.Count < 128)
+        {
+            return;
+        }
+
+        List<(string, string, string)>? expired = null;
+        foreach (var pair in _recentLogs)
+        {
+            if (now - pair.Value >= LogDedupWindow)
+            {
+                expired ??= [];
+                expired.Add(pair.Key);
+            }
+        }
+
+        if (expired is not null)
+        {
+            foreach (var key in expired)
+            {
+                _recentLogs.Remove(key);
+            }
+        }
+    }
+
+    private void Broadcast(string eventType, string dataJson)
+    {
+        if (_subscribers.IsEmpty)
+        {
+            return;
+        }
+
+        var message = new SseMessage(eventType, dataJson);
+        foreach (var pair in _subscribers)
+        {
+            pair.Value.Writer.TryWrite(message);
+        }
+    }
+
+    private static bool MatchesKind(string entryKind, string? filter)
+    {
+        if (string.IsNullOrEmpty(filter) || string.Equals(filter, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(filter, "issues", StringComparison.OrdinalIgnoreCase))
+        {
+            return entryKind is "warning" or "error";
+        }
+
+        if (string.Equals(filter, "refresh", StringComparison.OrdinalIgnoreCase))
+        {
+            return entryKind is "refresh_started" or "refresh_completed";
+        }
+
+        return string.Equals(entryKind, filter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool MatchesSearch(ScanEntry entry, string search)
+    {
+        return entry.ItemName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+               entry.Path.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+               entry.Detail.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+               entry.LibraryName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+               (entry.Category?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private static string ExtractShortCategory(string category)
+    {
+        var idx = category.LastIndexOf('.');
+        return idx >= 0 && idx < category.Length - 1 ? category[(idx + 1)..] : category;
+    }
+
+    private static string FormatDuration(TimeSpan elapsed)
+    {
+        if (elapsed.TotalMinutes >= 1)
+        {
+            return $"{(int)elapsed.TotalMinutes}m{elapsed.Seconds:00}s";
+        }
+
+        if (elapsed.TotalSeconds >= 1)
+        {
+            return $"{elapsed.TotalSeconds:0.0}s";
+        }
+
+        return $"{Math.Max(0, (int)elapsed.TotalMilliseconds)}ms";
+    }
+}
