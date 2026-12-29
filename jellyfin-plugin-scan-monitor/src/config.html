@@ -6,8 +6,14 @@
 <body>
 <div id="scanMonitorPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox,emby-input,emby-select">
     <style>
+        #scanMonitorPage .content-primary {
+            max-width: none;
+        }
         #scanMonitorPage .sm-wrap {
             max-width: 1180px;
+            width: 100%;
+            margin: 0 auto;
+            box-sizing: border-box;
         }
         #scanMonitorPage .sm-header {
             display: flex;
@@ -137,24 +143,86 @@
             font-size: 1.05em;
             font-weight: 600;
         }
+        #scanMonitorPage .sm-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 14px;
+        }
+        #scanMonitorPage .sm-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            margin: 0 0 -1px 0;
+            border: none;
+            border-bottom: 2px solid transparent;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.68);
+            font-size: 0.96em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: color 0.15s ease, border-color 0.15s ease;
+        }
+        #scanMonitorPage .sm-tab:hover {
+            color: rgba(255, 255, 255, 0.92);
+        }
+        #scanMonitorPage .sm-tab.is-active {
+            color: #fff;
+            border-bottom-color: #00a4dc;
+        }
+        #scanMonitorPage .sm-tab-count {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-size: 0.8em;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.78);
+            font-variant-numeric: tabular-nums;
+        }
+        #scanMonitorPage .sm-tab.is-active .sm-tab-count {
+            background: rgba(0, 164, 220, 0.25);
+            color: #81d4fa;
+        }
         #scanMonitorPage .sm-active-list {
             display: flex;
             flex-direction: column;
             gap: 8px;
         }
         #scanMonitorPage .sm-active-item {
+            position: relative;
+            overflow: hidden;
             background: rgba(0, 0, 0, 0.22);
             border-left: 3px solid #00a4dc;
             border-radius: 4px;
             padding: 8px 12px;
         }
+        #scanMonitorPage .sm-active-progress {
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 0%;
+            background: linear-gradient(90deg, rgba(0, 164, 220, 0.26), rgba(0, 164, 220, 0.14));
+            pointer-events: none;
+            z-index: 0;
+            transition: width 0.25s ease;
+        }
         #scanMonitorPage .sm-active-item.is-slow {
             border-left-color: #ffb300;
+        }
+        #scanMonitorPage .sm-active-item.is-slow .sm-active-progress {
+            background: linear-gradient(90deg, rgba(255, 179, 0, 0.26), rgba(255, 179, 0, 0.14));
         }
         #scanMonitorPage .sm-active-item.is-stuck {
             border-left-color: #ef5350;
         }
+        #scanMonitorPage .sm-active-item.is-stuck .sm-active-progress {
+            background: linear-gradient(90deg, rgba(239, 83, 80, 0.28), rgba(239, 83, 80, 0.14));
+        }
         #scanMonitorPage .sm-active-row {
+            position: relative;
+            z-index: 1;
             display: flex;
             flex-wrap: wrap;
             justify-content: space-between;
@@ -173,6 +241,8 @@
         #scanMonitorPage .sm-active-item.is-slow .sm-active-elapsed { color: #ffd54f; }
         #scanMonitorPage .sm-active-item.is-stuck .sm-active-elapsed { color: #ff8a80; }
         #scanMonitorPage .sm-active-path {
+            position: relative;
+            z-index: 1;
             font-size: 0.82em;
             color: rgba(255, 255, 255, 0.65);
             word-break: break-all;
@@ -268,7 +338,8 @@
     </style>
 
     <div data-role="content">
-        <div class="content-primary sm-wrap">
+        <div class="content-primary">
+            <div class="sm-wrap">
             <div class="sm-header">
                 <div class="sm-title-group">
                     <h2>SaltedDCat Scan Monitor</h2>
@@ -342,59 +413,65 @@
             </div>
 
             <div class="sm-card">
-                <div class="sm-section-title">
-                    <span>当前正在处理</span>
-                    <span id="smActiveCountLabel" class="sm-task-meta">0 项</span>
+                <div class="sm-tabs" role="tablist">
+                    <button type="button" id="smTabActive" class="sm-tab is-active" data-tab="active" role="tab" aria-selected="true" aria-controls="smPanelActive">
+                        <span>当前正在处理</span>
+                        <span id="smActiveCountLabel" class="sm-tab-count">0 项</span>
+                    </button>
+                    <button type="button" id="smTabEntries" class="sm-tab" data-tab="entries" role="tab" aria-selected="false" aria-controls="smPanelEntries">
+                        <span>处理结果与告警日志</span>
+                        <span id="smEntryCountLabel" class="sm-tab-count">0 条</span>
+                    </button>
                 </div>
-                <div id="smActiveList" class="sm-active-list">
-                    <div class="sm-empty">当前没有正在刷新的条目。</div>
+
+                <div id="smPanelActive" role="tabpanel" aria-labelledby="smTabActive">
+                    <div id="smActiveList" class="sm-active-list">
+                        <div class="sm-empty">当前没有正在刷新的条目。</div>
+                    </div>
+                </div>
+
+                <div id="smPanelEntries" class="sm-hidden" role="tabpanel" aria-labelledby="smTabEntries">
+                    <div class="sm-filters">
+                        <div class="selectContainer">
+                            <select is="emby-select" id="smKindFilter" label="类型筛选">
+                                <option value="all">全部</option>
+                                <option value="added">新增</option>
+                                <option value="updated">更新</option>
+                                <option value="removed">移除</option>
+                                <option value="refresh">刷新起止</option>
+                                <option value="issues">仅警告 / 错误</option>
+                                <option value="warning">仅警告</option>
+                                <option value="error">仅错误</option>
+                                <option value="task">扫描任务</option>
+                            </select>
+                        </div>
+                        <div class="selectContainer">
+                            <select is="emby-select" id="smLibraryFilter" label="媒体库">
+                                <option value="">全部媒体库</option>
+                            </select>
+                        </div>
+                        <div class="inputContainer">
+                            <input is="emby-input" id="smSearchInput" type="text" label="关键词搜索" placeholder="文件名、路径、详情或分类…">
+                        </div>
+                    </div>
+                    <div class="sm-table-wrap">
+                        <table class="sm-table">
+                            <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>状态</th>
+                                <th>媒体库</th>
+                                <th>名称 / 路径</th>
+                                <th>详情 / 日志分类</th>
+                            </tr>
+                            </thead>
+                            <tbody id="smEntryBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="smEmptyEntries" class="sm-empty">暂无匹配的记录。</div>
+                    <div class="sm-note">说明：本插件基于 Jellyfin 官方事件与日志捕获（方案 A，零侵入）。单文件内部刮削/ffprobe 耗时若未触发刷新进度事件，可在「警告 / 错误」筛选中查看关联异常日志。</div>
                 </div>
             </div>
-
-            <div class="sm-card">
-                <div class="sm-section-title">
-                    <span>处理结果与告警日志</span>
-                    <span id="smEntryCountLabel" class="sm-task-meta">0 条</span>
-                </div>
-                <div class="sm-filters">
-                    <div class="selectContainer">
-                        <select is="emby-select" id="smKindFilter" label="类型筛选">
-                            <option value="all">全部</option>
-                            <option value="added">新增</option>
-                            <option value="updated">更新</option>
-                            <option value="removed">移除</option>
-                            <option value="refresh">刷新起止</option>
-                            <option value="issues">仅警告 / 错误</option>
-                            <option value="warning">仅警告</option>
-                            <option value="error">仅错误</option>
-                            <option value="task">扫描任务</option>
-                        </select>
-                    </div>
-                    <div class="selectContainer">
-                        <select is="emby-select" id="smLibraryFilter" label="媒体库">
-                            <option value="">全部媒体库</option>
-                        </select>
-                    </div>
-                    <div class="inputContainer">
-                        <input is="emby-input" id="smSearchInput" type="text" label="关键词搜索" placeholder="文件名、路径、详情或分类…">
-                    </div>
-                </div>
-                <div class="sm-table-wrap">
-                    <table class="sm-table">
-                        <thead>
-                        <tr>
-                            <th>时间</th>
-                            <th>状态</th>
-                            <th>媒体库</th>
-                            <th>名称 / 路径</th>
-                            <th>详情 / 日志分类</th>
-                        </tr>
-                        </thead>
-                        <tbody id="smEntryBody"></tbody>
-                    </table>
-                </div>
-                <div id="smEmptyEntries" class="sm-empty">暂无匹配的记录。</div>
-                <div class="sm-note">说明：本插件基于 Jellyfin 官方事件与日志捕获（方案 A，零侵入）。单文件内部刮削/ffprobe 耗时若未触发刷新进度事件，可在「警告 / 错误」筛选中查看关联异常日志。</div>
             </div>
         </div>
     </div>
@@ -426,6 +503,10 @@
         const statRemoved = page.querySelector('#smStatRemoved');
         const statWarnings = page.querySelector('#smStatWarnings');
         const statErrors = page.querySelector('#smStatErrors');
+
+        const tabButtons = Array.from(page.querySelectorAll('.sm-tab'));
+        const panelActive = page.querySelector('#smPanelActive');
+        const panelEntries = page.querySelector('#smPanelEntries');
 
         const activeCountLabel = page.querySelector('#smActiveCountLabel');
         const activeList = page.querySelector('#smActiveList');
@@ -584,6 +665,16 @@
             statErrors.textContent = String(currentCounters.errors || 0);
         }
 
+        function setActiveTab(tabName) {
+            for (const btn of tabButtons) {
+                const isSelected = btn.dataset.tab === tabName;
+                btn.classList.toggle('is-active', isSelected);
+                btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+            }
+            panelActive.classList.toggle('sm-hidden', tabName !== 'active');
+            panelEntries.classList.toggle('sm-hidden', tabName !== 'entries');
+        }
+
         function renderActiveList() {
             activeCountLabel.textContent = currentActive.length + ' 项';
             activeList.textContent = '';
@@ -597,10 +688,18 @@
 
             for (const item of currentActive) {
                 const elapsed = formatElapsed(item.startedUtc);
+                const progressVal = typeof item.progress === 'number' && Number.isFinite(item.progress)
+                    ? Math.max(0, Math.min(100, item.progress))
+                    : 0;
                 const card = document.createElement('div');
                 card.className = 'sm-active-item';
                 if (elapsed.seconds >= 60) card.classList.add('is-stuck');
                 else if (elapsed.seconds >= 20) card.classList.add('is-slow');
+
+                const progressBg = document.createElement('div');
+                progressBg.className = 'sm-active-progress';
+                progressBg.style.width = progressVal + '%';
+                card.appendChild(progressBg);
 
                 const top = document.createElement('div');
                 top.className = 'sm-active-row';
@@ -612,9 +711,7 @@
 
                 const right = document.createElement('span');
                 right.className = 'sm-active-elapsed';
-                const pct = typeof item.progress === 'number' && item.progress > 0
-                    ? item.progress.toFixed(0) + '% · '
-                    : '';
+                const pct = progressVal > 0 ? progressVal.toFixed(0) + '% · ' : '';
                 right.textContent = pct + '已耗时 ' + elapsed.text;
 
                 top.appendChild(nameEl);
@@ -960,6 +1057,10 @@
                 saveBtn.disabled = false;
             }
         });
+
+        for (const btn of tabButtons) {
+            btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+        }
 
         kindFilter.addEventListener('change', fetchSnapshot);
         libraryFilter.addEventListener('change', fetchSnapshot);
