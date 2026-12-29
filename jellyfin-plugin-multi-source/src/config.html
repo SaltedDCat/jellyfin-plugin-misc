@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>SaltedDCat Multi Source</title>
+</head>
+<body>
+<div data-role="page" class="page type-interior pluginConfigurationPage multiSourceConfigPage" data-require="emby-input,emby-button,emby-checkbox,emby-select">
+    <style>
+        .ms-section { margin: 1.5em 0; }
+        .ms-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75em; margin: 1em 0; }
+        .ms-stat-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 0.75em 1em; }
+        .ms-stat-label { font-size: 0.85em; opacity: 0.75; }
+        .ms-stat-value { font-size: 1.35em; font-weight: 600; margin-top: 0.2em; }
+        .ms-rules-table { width: 100%; border-collapse: collapse; margin: 0.75em 0; }
+        .ms-rules-table th, .ms-rules-table td { padding: 0.45em; border-bottom: 1px solid rgba(255,255,255,0.12); text-align: left; }
+        .ms-rules-table input { width: 100%; box-sizing: border-box; }
+        .ms-actions { display: flex; gap: 0.75em; align-items: center; flex-wrap: wrap; margin-top: 1em; }
+        .ms-hint { font-size: 0.9em; opacity: 0.8; margin-top: 0.35em; }
+    </style>
+
+    <div data-role="content">
+        <div class="content-primary">
+            <div class="verticalSection">
+                <div class="sectionTitleContainer flex align-items-center">
+                    <h2 class="sectionTitle">SaltedDCat Multi Source</h2>
+                </div>
+                <p class="ms-hint">通过 <code>.nstrm</code> 等伴生文件为同一个视频版本提供多个镜像播放源（例如本地 / 115 / 123 网盘），在 Web 详情页中独立于“版本”提供“播放源”下拉框。</p>
+            </div>
+
+            <div class="ms-section">
+                <h3>索引状态</h3>
+                <div class="ms-status-grid">
+                    <div class="ms-stat-card">
+                        <div class="ms-stat-label">含镜像源的版本</div>
+                        <div class="ms-stat-value" id="msStatVersions">-</div>
+                    </div>
+                    <div class="ms-stat-card">
+                        <div class="ms-stat-label">镜像源总数</div>
+                        <div class="ms-stat-value" id="msStatMirrors">-</div>
+                    </div>
+                    <div class="ms-stat-card">
+                        <div class="ms-stat-label">已跟踪目录</div>
+                        <div class="ms-stat-value" id="msStatDirs">-</div>
+                    </div>
+                    <div class="ms-stat-card">
+                        <div class="ms-stat-label">最近扫描时间</div>
+                        <div class="ms-stat-value" id="msStatLastScan" style="font-size: 1em;">-</div>
+                    </div>
+                </div>
+                <div class="ms-actions">
+                    <button is="emby-button" type="button" class="raised button-accent" id="msBtnScan"><span>立即扫描镜像文件</span></button>
+                    <button is="emby-button" type="button" class="raised" id="msBtnRefreshStatus"><span>刷新状态</span></button>
+                    <span id="msScanMessage" class="ms-hint"></span>
+                </div>
+            </div>
+
+            <form id="msConfigForm">
+                <div class="ms-section">
+                    <h3>基础设置</h3>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="msEnabled" />
+                            <span>启用多源插件</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">关闭后不再向 Jellyfin 提供伴生镜像源。</div>
+                    </div>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="msEnableWebUi" />
+                            <span>在 Web 详情页注入独立的“播放源”选择器</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">自动在“版本”下拉框右侧添加独立的“播放源”下拉框，不同版本互不影响。</div>
+                    </div>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="msRememberWebSelection" />
+                            <span>记住 Web 端偏好的播放源标签</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">切换剧集或自动连播下一集时，尽量保持同一播放源（如 115 或 123）。</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="msExtensions">伴生文件后缀名</label>
+                        <input is="emby-input" type="text" id="msExtensions" />
+                        <div class="fieldDescription">多个后缀用逗号分隔，例如 <code>.nstrm, .xstrm</code>。Jellyfin 会忽略这些后缀，仅由本插件扫描。</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="msPrimaryLocalLabel">本地主源显示名称</label>
+                        <input is="emby-input" type="text" id="msPrimaryLocalLabel" />
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="msPrimaryStrmLabel">STRM 主源显示名称（未命中规则时）</label>
+                        <input is="emby-input" type="text" id="msPrimaryStrmLabel" />
+                    </div>
+
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="msDefaultMode">默认播放源策略</label>
+                        <select is="emby-select" id="msDefaultMode">
+                            <option value="0">始终优先主源（PrimaryOnly）</option>
+                            <option value="1">按优先级排序（PriorityOrder）</option>
+                            <option value="2">内网优先主源，外网按优先级（LanPrimaryWanPriority）</option>
+                        </select>
+                        <div class="fieldDescription">当客户端未显式指定播放源时生效。数值越小的源优先级越高。</div>
+                    </div>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="msAllowProbeWhenPrimaryEmpty" />
+                            <span>主源无媒体流信息时允许探测镜像源</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">默认关闭，避免 ffprobe 请求 115/123 网盘链接触发限流或风控。</div>
+                    </div>
+                </div>
+
+                <div class="ms-section">
+                    <h3>源标签与优先级规则</h3>
+                    <table class="ms-rules-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 28%;">标签 Key（如 115）</th>
+                            <th style="width: 38%;">显示名称（如 115网盘）</th>
+                            <th style="width: 20%;">优先级（越小越前）</th>
+                            <th style="width: 14%;">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="msRulesBody"></tbody>
+                    </table>
+                    <button is="emby-button" type="button" class="raised" id="msBtnAddRule"><span>添加规则</span></button>
+                </div>
+
+                <div class="ms-actions">
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>保存配置</span></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            const PLUGIN_ID = 'e6b3c9d1-4a7f-4c28-9e1d-8b5a2f3c7d91';
+            const page = document.querySelector('.multiSourceConfigPage');
+
+            function escapeAttr(val) {
+                return String(val == null ? '' : val)
+                    .replace(/&/g, '&amp;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+            }
+
+            function appendRuleRow(rule) {
+                const tbody = page.querySelector('#msRulesBody');
+                const tr = document.createElement('tr');
+                tr.innerHTML =
+                    '<td><input is="emby-input" type="text" class="ms-rule-key" value="' + escapeAttr(rule.Key || '') + '" placeholder="例如 115" /></td>' +
+                    '<td><input is="emby-input" type="text" class="ms-rule-name" value="' + escapeAttr(rule.DisplayName || '') + '" placeholder="例如 115网盘" /></td>' +
+                    '<td><input is="emby-input" type="number" class="ms-rule-priority" value="' + escapeAttr(rule.Priority != null ? rule.Priority : 100) + '" /></td>' +
+                    '<td><button is="emby-button" type="button" class="raised ms-rule-remove"><span>删除</span></button></td>';
+                tr.querySelector('.ms-rule-remove').addEventListener('click', function () {
+                    tr.remove();
+                });
+                tbody.appendChild(tr);
+            }
+
+            function formatTime(iso) {
+                if (!iso) return '尚未扫描';
+                try {
+                    return new Date(iso).toLocaleString();
+                } catch {
+                    return iso;
+                }
+            }
+
+            function loadStatus() {
+                const url = ApiClient.getUrl('MultiSource/Admin/Status');
+                ApiClient.getJSON(url).then(function (status) {
+                    page.querySelector('#msStatVersions').textContent = status.VersionsWithMirrors ?? status.versionsWithMirrors ?? 0;
+                    page.querySelector('#msStatMirrors').textContent = status.TotalMirrors ?? status.totalMirrors ?? 0;
+                    page.querySelector('#msStatDirs').textContent = status.TrackedDirectories ?? status.trackedDirectories ?? 0;
+                    page.querySelector('#msStatLastScan').textContent = formatTime(status.LastScanUtc || status.lastScanUtc);
+                }).catch(function () {
+                    page.querySelector('#msScanMessage').textContent = '获取状态失败';
+                });
+            }
+
+            function mapDefaultMode(value) {
+                if (value === 1 || value === 'PriorityOrder' || value === '1') return '1';
+                if (value === 2 || value === 'LanPrimaryWanPriority' || value === '2') return '2';
+                return '0';
+            }
+
+            function loadConfig() {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
+                    page.querySelector('#msEnabled').checked = config.Enabled !== false;
+                    page.querySelector('#msEnableWebUi').checked = config.EnableWebUi !== false;
+                    page.querySelector('#msRememberWebSelection').checked = config.RememberWebSelection !== false;
+                    page.querySelector('#msExtensions').value = config.Extensions || '.nstrm';
+                    page.querySelector('#msPrimaryLocalLabel').value = config.PrimaryLocalLabel || '本地';
+                    page.querySelector('#msPrimaryStrmLabel').value = config.PrimaryStrmLabel || '主源';
+                    page.querySelector('#msDefaultMode').value = mapDefaultMode(config.DefaultMode);
+                    page.querySelector('#msAllowProbeWhenPrimaryEmpty').checked = Boolean(config.AllowProbeWhenPrimaryEmpty);
+
+                    const tbody = page.querySelector('#msRulesBody');
+                    tbody.innerHTML = '';
+                    (config.SourceRules || []).forEach(appendRuleRow);
+                    Dashboard.hideLoadingMsg();
+                }).catch(function () {
+                    Dashboard.hideLoadingMsg();
+                });
+            }
+
+            page.querySelector('#msBtnAddRule').addEventListener('click', function () {
+                appendRuleRow({ Key: '', DisplayName: '', Priority: 100 });
+            });
+
+            page.querySelector('#msBtnRefreshStatus').addEventListener('click', loadStatus);
+
+            page.querySelector('#msBtnScan').addEventListener('click', function () {
+                const msg = page.querySelector('#msScanMessage');
+                msg.textContent = '正在扫描...';
+                Dashboard.showLoadingMsg();
+                ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('MultiSource/Admin/Scan'),
+                    dataType: 'json'
+                }).then(function (summary) {
+                    Dashboard.hideLoadingMsg();
+                    const dirs = summary.DirectoriesScanned ?? summary.directoriesScanned ?? 0;
+                    const videos = summary.VideosIndexed ?? summary.videosIndexed ?? 0;
+                    const mirrors = summary.MirrorsIndexed ?? summary.mirrorsIndexed ?? 0;
+                    const errors = summary.Errors ?? summary.errors ?? 0;
+                    msg.textContent = '扫描完成：目录 ' + dirs + '，视频 ' + videos + '，镜像 ' + mirrors + '，错误 ' + errors;
+                    loadStatus();
+                }).catch(function () {
+                    Dashboard.hideLoadingMsg();
+                    msg.textContent = '扫描失败，请查看服务端日志。';
+                });
+            });
+
+            page.querySelector('#msConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+
+                const rules = [];
+                page.querySelectorAll('#msRulesBody tr').forEach(function (tr) {
+                    const key = tr.querySelector('.ms-rule-key').value.trim();
+                    if (!key) return;
+                    const name = tr.querySelector('.ms-rule-name').value.trim();
+                    const prio = parseInt(tr.querySelector('.ms-rule-priority').value, 10);
+                    rules.push({
+                        Key: key,
+                        DisplayName: name || key,
+                        Priority: Number.isFinite(prio) ? prio : 100
+                    });
+                });
+
+                const modeMap = ['PrimaryOnly', 'PriorityOrder', 'LanPrimaryWanPriority'];
+                const modeIdx = parseInt(page.querySelector('#msDefaultMode').value, 10) || 0;
+
+                ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
+                    config.Enabled = page.querySelector('#msEnabled').checked;
+                    config.EnableWebUi = page.querySelector('#msEnableWebUi').checked;
+                    config.RememberWebSelection = page.querySelector('#msRememberWebSelection').checked;
+                    config.Extensions = page.querySelector('#msExtensions').value.trim() || '.nstrm';
+                    config.PrimaryLocalLabel = page.querySelector('#msPrimaryLocalLabel').value.trim() || '本地';
+                    config.PrimaryStrmLabel = page.querySelector('#msPrimaryStrmLabel').value.trim() || '主源';
+                    config.DefaultMode = modeMap[modeIdx] || 'PrimaryOnly';
+                    config.AllowProbeWhenPrimaryEmpty = page.querySelector('#msAllowProbeWhenPrimaryEmpty').checked;
+                    config.SourceRules = rules;
+                    return ApiClient.updatePluginConfiguration(PLUGIN_ID, config);
+                }).then(function (result) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+                    loadStatus();
+                }).catch(function () {
+                    Dashboard.hideLoadingMsg();
+                });
+
+                return false;
+            });
+
+            page.addEventListener('pageshow', function () {
+                loadConfig();
+                loadStatus();
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

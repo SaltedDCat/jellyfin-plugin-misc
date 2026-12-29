@@ -1,0 +1,238 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using Jellyfin.Plugin.MultiSource;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Dlna;
+using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.MediaInfo;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
+
+var failures = 0;
+
+void Assert(bool condition, string message)
+{
+    if (!condition)
+    {
+        Console.Error.WriteLine($"FAIL: {message}");
+        failures++;
+    }
+}
+
+void AssertEqual<T>(T expected, T actual, string message)
+{
+    if (!EqualityComparer<T>.Default.Equals(expected, actual))
+    {
+        Console.Error.WriteLine($"FAIL: {message} (expected={expected}, actual={actual})");
+        failures++;
+    }
+}
+
+// 1. Extension parsing
+{
+    var exts = NstrmParser.ParseExtensions("nstrm, .XSTRM ; .alt ");
+    AssertEqual(3, exts.Count, "ParseExtensions count");
+    AssertEqual(".nstrm", exts[0], "ParseExtensions[0]");
+    AssertEqual(".xstrm", exts[1], "ParseExtensions[1]");
+    AssertEqual(".alt", exts[2], "ParseExtensions[2]");
+    AssertEqual(".nstrm", NstrmParser.ParseExtensions("")[0], "ParseExtensions default");
+}
+
+// 2. Content parsing (plain URL, comments, BOM, JSON, protocol detection)
+{
+    var plain = NstrmParser.ParseContent("\uFEFF# comment\n  https://example.com/115/video.mkv  \n");
+    Assert(plain is not null, "Plain URL parsed");
+    AssertEqual("https://example.com/115/video.mkv", plain!.Url, "Plain URL value");
+    AssertEqual(MediaProtocol.Http, plain.Protocol, "Plain URL protocol");
+    Assert(plain.IsRemote, "Plain URL is remote");
+
+    var local = NstrmParser.ParseContent("/mnt/nas/movie.mkv");
+    Assert(local is not null, "Local path parsed");
+    AssertEqual(MediaProtocol.File, local!.Protocol, "Local protocol");
+    Assert(!local.IsRemote, "Local is not remote");
+
+    var json = NstrmParser.ParseContent("""
+    {
+      "url": "https://cdn.example.com/stream.mkv",
+      "name": "115直连",
+      "key": "115-vip",
+      "priority": 5,
+      "headers": {
+        "User-Agent": "TestAgent/1.0",
+        "Referer": "https://115.com/"
+      }
+    }
+    """);
+    Assert(json is not null, "JSON parsed");
+    AssertEqual("https://cdn.example.com/stream.mkv", json!.Url, "JSON URL");
+    AssertEqual("115直连", json.DisplayNameOverride, "JSON name");
+    AssertEqual("115-vip", json.KeyOverride, "JSON key");
+    AssertEqual(5, json.PriorityOverride, "JSON priority");
+    AssertEqual("TestAgent/1.0", json.Headers["User-Agent"], "JSON header UA");
+    AssertEqual("https://115.com/", json.Headers["Referer"], "JSON header Referer");
+}
+
+// 3. Deterministic UUIDv5
+{
+    var versionId = Guid.NewGuid();
+    var id1 = NstrmParser.CreateDeterministicGuid(versionId, "115", "Show.115.nstrm");
+    var id2 = NstrmParser.CreateDeterministicGuid(versionId, "115", "Show.115.nstrm");
+    var id3 = NstrmParser.CreateDeterministicGuid(versionId, "123", "Show.123.nstrm");
+    AssertEqual(32, id1.Length, "UUIDv5 length is 32 hex chars");
+    Assert(Guid.TryParseExact(id1, "N", out _), "UUIDv5 is valid N-format Guid");
+    AssertEqual(id1, id2, "UUIDv5 is deterministic");
+    Assert(id1 != id3, "UUIDv5 differs by source");
+}
+
+// 4. Multi-version longest-stem matching & boundary checks
+{
+    var config = new Configuration();
+    var v1080 = new VideoFileDescriptor(Guid.NewGuid(), "/media/Movie - 1080p.mkv", "Movie - 1080p");
+    var v4k = new VideoFileDescriptor(Guid.NewGuid(), "/media/Movie - 4K.mkv", "Movie - 4K");
+    var ep1 = new VideoFileDescriptor(Guid.NewGuid(), "/media/Episode 1.mkv", "Episode 1");
+    var ep10 = new VideoFileDescriptor(Guid.NewGuid(), "/media/Episode 10.mkv", "Episode 10");
+    var strmPrimary = new VideoFileDescriptor(Guid.NewGuid(), "/media/Show S01E01.115.strm", "Show S01E01.115");
+
+    var mirrorFiles = new[]
+    {
+        "/media/Movie - 1080p.115.nstrm",
+        "/media/Movie - 1080p.mkv.123.nstrm",
+        "/media/Movie - 4K.strm115.nstrm",
+        "/media/Episode 10.115.nstrm",
+        "/media/Show S01E01.123.nstrm"
+    };
+
+    var matches = NstrmParser.MatchDirectoryMirrors(
+        [v1080, v4k, ep1, ep10, strmPrimary],
+        mirrorFiles,
+        [".nstrm"],
+        config,
+        p => NstrmParser.ParseContent($"https://example.com/{Uri.EscapeDataString(Path.GetFileName(p))}"));
+
+    AssertEqual(5, matches.Count, "All 5 mirror files matched");
+
+    var m1080 = matches.Where(m => m.OwnerVersionId == v1080.Id).OrderBy(m => m.Priority).ToList();
+    AssertEqual(2, m1080.Count, "1080p has 2 mirrors");
+    AssertEqual("115", m1080[0].SourceKey, "1080p mirror 0 key");
+    AssertEqual("115网盘", m1080[0].DisplayName, "1080p mirror 0 display name");
+    AssertEqual("123", m1080[1].SourceKey, "1080p mirror 1 key (.mkv.123.nstrm)");
+    AssertEqual("123网盘", m1080[1].DisplayName, "1080p mirror 1 display name");
+
+    var m4k = matches.Where(m => m.OwnerVersionId == v4k.Id).ToList();
+    AssertEqual(1, m4k.Count, "4K has 1 mirror");
+    AssertEqual("115", m4k[0].SourceKey, "4K strm115 normalized to 115");
+    AssertEqual("115网盘", m4k[0].DisplayName, "4K display name");
+
+    AssertEqual(0, matches.Count(m => m.OwnerVersionId == ep1.Id), "Episode 1 did NOT match Episode 10.115.nstrm");
+    AssertEqual(1, matches.Count(m => m.OwnerVersionId == ep10.Id), "Episode 10 matched Episode 10.115.nstrm");
+
+    var mStrm = matches.Where(m => m.OwnerVersionId == strmPrimary.Id).ToList();
+    AssertEqual(1, mStrm.Count, "Primary .115.strm matched sibling .123.nstrm");
+    AssertEqual("123", mStrm[0].SourceKey, "Sibling .123.nstrm key");
+}
+
+// 5. CloneMediaSource preserves MediaStreams & external subtitles, clears DeliveryUrl, disables probing
+{
+    var config = new Configuration { AllowProbeWhenPrimaryEmpty = false };
+    var baseSource = new MediaSourceInfo
+    {
+        Id = Guid.NewGuid().ToString("N"),
+        Name = "Movie - 4K",
+        Path = "/media/Movie - 4K.mkv",
+        Container = "mkv",
+        Size = 10_000_000_000,
+        RunTimeTicks = TimeSpan.FromMinutes(120).Ticks,
+        Bitrate = 25_000_000,
+        Protocol = MediaProtocol.File,
+        IsRemote = false,
+        MediaStreams =
+        [
+            new MediaStream { Index = 0, Type = MediaStreamType.Video, Codec = "hevc", Width = 3840, Height = 2160 },
+            new MediaStream
+            {
+                Index = 1,
+                Type = MediaStreamType.Subtitle,
+                Codec = "ass",
+                Language = "chi",
+                IsExternal = true,
+                Path = "/media/Movie - 4K.chi.ass",
+                DeliveryMethod = SubtitleDeliveryMethod.External,
+                DeliveryUrl = "/Videos/old/old/Subtitles/1/Stream.ass"
+            }
+        ]
+    };
+
+    var mirror = new MirrorSourceEntry
+    {
+        SourceId = NstrmParser.CreateDeterministicGuid(Guid.Parse(baseSource.Id), "115", "Movie - 4K.115.nstrm"),
+        OwnerVersionId = Guid.Parse(baseSource.Id),
+        SourceKey = "115",
+        DisplayName = "115网盘",
+        TargetUrl = "https://115.example.com/movie-4k.mkv",
+        Protocol = MediaProtocol.Http,
+        IsRemote = true,
+        Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["User-Agent"] = "UA/1.0" }
+    };
+
+    var cloned = NstrmMediaSourceProvider.CloneMediaSource(baseSource, mirror, config);
+    AssertEqual(mirror.SourceId, cloned.Id, "Cloned Id");
+    AssertEqual("Movie - 4K · 115网盘", cloned.Name, "Cloned Name");
+    AssertEqual(mirror.TargetUrl, cloned.Path, "Cloned Path");
+    AssertEqual(MediaProtocol.Http, cloned.Protocol, "Cloned Protocol");
+    Assert(cloned.IsRemote, "Cloned IsRemote");
+    Assert(!cloned.SupportsProbing, "Cloned SupportsProbing disabled");
+    AssertEqual(2, cloned.MediaStreams.Count, "Cloned MediaStreams count");
+    AssertEqual("/media/Movie - 4K.chi.ass", cloned.MediaStreams[1].Path, "External subtitle path preserved");
+    Assert(cloned.MediaStreams[1].IsExternal, "External subtitle flag preserved");
+    Assert(cloned.MediaStreams[1].DeliveryUrl is null, "DeliveryUrl cleared");
+    Assert(cloned.MediaStreams[1].DeliveryMethod is null, "DeliveryMethod cleared");
+    Assert(baseSource.MediaStreams[1].DeliveryUrl is not null, "Original baseSource DeliveryUrl untouched");
+    AssertEqual("UA/1.0", cloned.RequiredHttpHeaders["User-Agent"], "Headers copied");
+}
+
+// 6. DefaultSourceMode LAN vs WAN IP detection & resolution
+{
+    Assert(NstrmParser.IsPrivateOrLocalIp(IPAddress.Loopback), "127.0.0.1 is local");
+    Assert(NstrmParser.IsPrivateOrLocalIp(IPAddress.Parse("192.168.1.50")), "192.168.x.x is LAN");
+    Assert(NstrmParser.IsPrivateOrLocalIp(IPAddress.Parse("10.0.0.8")), "10.x.x.x is LAN");
+    Assert(NstrmParser.IsPrivateOrLocalIp(IPAddress.Parse("172.16.5.1")), "172.16.x.x is LAN");
+    Assert(NstrmParser.IsPrivateOrLocalIp(IPAddress.Parse("::ffff:192.168.0.1")), "IPv4-mapped LAN");
+    Assert(!NstrmParser.IsPrivateOrLocalIp(IPAddress.Parse("8.8.8.8")), "8.8.8.8 is WAN");
+
+    var mirrors = new List<MirrorSourceEntry>
+    {
+        new() { SourceId = "aaa", SourceKey = "115", DisplayName = "115网盘", Priority = 5 }
+    };
+    var primaryOnly = new Configuration { DefaultMode = DefaultSourceMode.PrimaryOnly };
+    var priorityOrder = new Configuration { DefaultMode = DefaultSourceMode.PriorityOrder };
+    var lanWan = new Configuration { DefaultMode = DefaultSourceMode.LanPrimaryWanPriority };
+
+    Assert(NstrmIndexService.ResolveDefaultMirror(mirrors, 10, IPAddress.Parse("8.8.8.8"), primaryOnly) is null, "PrimaryOnly always picks primary");
+    AssertEqual("aaa", NstrmIndexService.ResolveDefaultMirror(mirrors, 10, IPAddress.Parse("192.168.1.2"), priorityOrder)?.SourceId, "PriorityOrder picks higher-priority mirror");
+    Assert(NstrmIndexService.ResolveDefaultMirror(mirrors, 10, IPAddress.Parse("192.168.1.2"), lanWan) is null, "LanPrimaryWanPriority picks primary on LAN");
+    AssertEqual("aaa", NstrmIndexService.ResolveDefaultMirror(mirrors, 10, IPAddress.Parse("8.8.8.8"), lanWan)?.SourceId, "LanPrimaryWanPriority picks mirror on WAN");
+}
+
+// 7. Middleware helpers (script path, HTML injection, virtual item rewrite, PlaybackInfo rewrite)
+{
+    Assert(MultiSourceMiddleware.IsScriptPath("/web/multi-source-web.js"), "Script path /web/multi-source-web.js");
+    Assert(MultiSourceMiddleware.IsScriptPath("/jellyfin/MultiSource/web.js"), "Script path with baseUrl");
+
+    var html = "<html><head><title>Jellyfin</title></head><body></body></html>";
+    var injected = MultiSourceMiddleware.InjectScriptTag(html, "0.1.0.0");
+    Assert(injected.Contains("<script defer src=\"multi-source-web.js?v=0.1.0.0\"></script></head>", StringComparison.Ordinal), "HTML script injected before </head>");
+    AssertEqual(injected, MultiSourceMiddleware.InjectScriptTag(injected, "0.1.0.0"), "HTML script not double-injected");
+}
+
+if (failures > 0)
+{
+    Console.Error.WriteLine($"Total failures: {failures}");
+    return 1;
+}
+
+Console.WriteLine("All MultiSource tests passed.");
+return 0;

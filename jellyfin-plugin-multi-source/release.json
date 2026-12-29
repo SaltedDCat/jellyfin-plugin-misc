@@ -1,0 +1,14 @@
+{
+  "slug": "multi-source",
+  "archivePrefix": "MultiSource",
+  "category": "General",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.MultiSource.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.MultiSource.dll"
+  ]
+}
