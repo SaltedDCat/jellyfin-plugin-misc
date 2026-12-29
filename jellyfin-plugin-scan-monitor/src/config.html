@@ -119,7 +119,18 @@
             border-radius: 8px;
             padding: 12px;
         }
+        #scanMonitorPage button.sm-stat {
+            font: inherit;
+            text-align: start;
+            cursor: pointer;
+        }
+        #scanMonitorPage button.sm-stat:hover,
+        #scanMonitorPage button.sm-stat:focus-visible {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: #00a4dc;
+        }
         #scanMonitorPage .sm-stat-label {
+            display: block;
             font-size: 0.8em;
             color: rgba(255, 255, 255, 0.7);
             margin-bottom: 4px;
@@ -402,14 +413,14 @@
                     <div class="sm-stat-label">移除</div>
                     <div id="smStatRemoved" class="sm-stat-value">0</div>
                 </div>
-                <div class="sm-stat is-warning">
-                    <div class="sm-stat-label">警告</div>
-                    <div id="smStatWarnings" class="sm-stat-value">0</div>
-                </div>
-                <div class="sm-stat is-error">
-                    <div class="sm-stat-label">错误</div>
-                    <div id="smStatErrors" class="sm-stat-value">0</div>
-                </div>
+                <button type="button" class="sm-stat is-warning" data-kind="warning" aria-controls="smPanelEntries" title="查看警告日志">
+                    <span class="sm-stat-label">警告</span>
+                    <span id="smStatWarnings" class="sm-stat-value">0</span>
+                </button>
+                <button type="button" class="sm-stat is-error" data-kind="error" aria-controls="smPanelEntries" title="查看错误日志">
+                    <span class="sm-stat-label">错误</span>
+                    <span id="smStatErrors" class="sm-stat-value">0</span>
+                </button>
             </div>
 
             <div class="sm-card">
@@ -536,6 +547,7 @@
         let reconnectTimer = null;
         let tickTimer = null;
         let searchTimer = null;
+        let snapshotRequestId = 0;
         let reconnectAttempt = 0;
 
         let serverClockOffsetMs = 0;
@@ -693,8 +705,8 @@
                     : 0;
                 const card = document.createElement('div');
                 card.className = 'sm-active-item';
-                if (elapsed.seconds >= 60) card.classList.add('is-stuck');
-                else if (elapsed.seconds >= 20) card.classList.add('is-slow');
+                if (elapsed.seconds > 30 * 60) card.classList.add('is-stuck');
+                else if (elapsed.seconds > 10 * 60) card.classList.add('is-slow');
 
                 const progressBg = document.createElement('div');
                 progressBg.className = 'sm-active-progress';
@@ -826,6 +838,7 @@
         }
 
         async function fetchSnapshot() {
+            const requestId = ++snapshotRequestId;
             const params = new URLSearchParams();
             params.set('limit', String(maxRenderedRows));
             if (kindFilter.value && kindFilter.value !== 'all') params.set('kind', kindFilter.value);
@@ -835,9 +848,9 @@
 
             try {
                 const snapshot = await ApiClient.getJSON(ApiClient.getUrl('ScanMonitor/Snapshot?' + params.toString()));
-                applySnapshot(snapshot);
+                if (requestId === snapshotRequestId) applySnapshot(snapshot);
             } catch {
-                setConnState('is-error', '读取快照失败');
+                if (requestId === snapshotRequestId) setConnState('is-error', '读取快照失败');
             }
         }
 
@@ -1060,6 +1073,20 @@
 
         for (const btn of tabButtons) {
             btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+        }
+
+        for (const btn of page.querySelectorAll('.sm-stat[data-kind]')) {
+            btn.addEventListener('click', () => {
+                clearTimeout(searchTimer);
+                kindFilter.value = btn.dataset.kind;
+                libraryFilter.value = '';
+                searchInput.value = '';
+                setActiveTab('entries');
+                currentEntries = currentEntries.filter(matchesFilters);
+                renderEntries();
+                fetchSnapshot();
+                kindFilter.focus();
+            });
         }
 
         kindFilter.addEventListener('change', fetchSnapshot);

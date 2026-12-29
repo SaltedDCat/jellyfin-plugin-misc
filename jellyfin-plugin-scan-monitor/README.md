@@ -5,9 +5,10 @@ For Jellyfin Server 12.1–12.4. Uses pure official public APIs and log capture 
 ## Features
 
 - **Scan Task Overview**: Displays real-time status, percentage progress, running/last-completed timestamps, and latest error details for the global `RefreshLibrary` scan task.
-- **Active Refreshes**: Subscribes to `IProviderManager.RefreshStarted` / `RefreshProgress` / `RefreshCompleted` to show items currently refreshing, their library, path, percentage progress, and live elapsed time (yellow over 20s, red over 60s).
+- **Active Refreshes**: Subscribes to `IProviderManager.RefreshStarted` / `RefreshProgress` / `RefreshCompleted` to show items currently refreshing, their library, path, percentage progress, and live elapsed time (yellow after 10 minutes, red after 30 minutes).
 - **Change Results and Filtering**: Subscribes to `ILibraryManager.ItemAdded` / `ItemUpdated` / `ItemRemoved`, with filters by event type (Added/Updated/Removed/Refresh start & end/Warnings or errors only), library, and keyword.
 - **Alert Log Capture**: Captures Warning / Error logs related to library scanning, metadata scraping, and ffprobe via `ILoggerProvider` and tailing `IApplicationPaths.LogDirectoryPath` (skips historical logs on startup, handles daily rotation, truncation, and 2-second deduplication).
+- **Log Shortcuts**: Click the warning or error count to open the log tab for that level across all libraries. This clears the library and keyword filters.
 - **Dedicated Monitor Page and SSE**: View live monitoring under **Dashboard → Plugins → SaltedDCat Scan Monitor** (or the sidebar menu), with pause/resume live updates, clear records, and configurable max in-memory entries.
 
 ## Installation and Usage
