@@ -63,8 +63,14 @@
             flex-wrap: wrap;
             gap: 8px;
         }
-        #scanMonitorPage .sm-actions .raised {
+        #scanMonitorPage .sm-actions .fab {
+            width: 44px;
+            height: 44px;
+            padding: 0;
             margin: 0;
+        }
+        #scanMonitorPage .sm-actions .fab:focus-visible {
+            box-shadow: 0 0 0 2px currentColor;
         }
         #scanMonitorPage .sm-card {
             background: rgba(255, 255, 255, 0.05);
@@ -360,10 +366,18 @@
                     </span>
                 </div>
                 <div class="sm-actions">
-                    <button is="emby-button" type="button" id="smPauseBtn" class="raised">暂停实时</button>
-                    <button is="emby-button" type="button" id="smRefreshBtn" class="raised">刷新</button>
-                    <button is="emby-button" type="button" id="smClearBtn" class="raised">清空记录</button>
-                    <button is="emby-button" type="button" id="smSettingsToggleBtn" class="raised">设置</button>
+                    <button is="emby-button" type="button" id="smPauseBtn" class="raised fab" title="暂停实时" aria-label="暂停实时">
+                        <span class="material-icons pause" aria-hidden="true"></span>
+                    </button>
+                    <button is="emby-button" type="button" id="smRefreshBtn" class="raised fab" title="刷新" aria-label="刷新">
+                        <span class="material-icons refresh" aria-hidden="true"></span>
+                    </button>
+                    <button is="emby-button" type="button" id="smClearBtn" class="raised fab" title="清空记录" aria-label="清空记录">
+                        <span class="material-icons delete" aria-hidden="true"></span>
+                    </button>
+                    <button is="emby-button" type="button" id="smSettingsToggleBtn" class="raised fab" title="设置" aria-label="设置" aria-controls="smSettingsPanel" aria-expanded="false">
+                        <span class="material-icons settings" aria-hidden="true"></span>
+                    </button>
                 </div>
             </div>
 
@@ -1012,12 +1026,13 @@
 
         pauseBtn.addEventListener('click', () => {
             isPaused = !isPaused;
+            pauseBtn.title = isPaused ? '恢复实时' : '暂停实时';
+            pauseBtn.setAttribute('aria-label', pauseBtn.title);
+            pauseBtn.querySelector('.material-icons').className = isPaused ? 'material-icons play_arrow' : 'material-icons pause';
             if (isPaused) {
                 stopSse();
-                pauseBtn.textContent = '恢复实时';
                 setConnState('is-paused', '已暂停实时');
             } else {
-                pauseBtn.textContent = '暂停实时';
                 startSse();
             }
         });
@@ -1046,6 +1061,7 @@
 
         settingsToggleBtn.addEventListener('click', () => {
             const hidden = settingsPanel.classList.toggle('sm-hidden');
+            settingsToggleBtn.setAttribute('aria-expanded', String(!hidden));
             if (!hidden) loadConfig();
         });
 
