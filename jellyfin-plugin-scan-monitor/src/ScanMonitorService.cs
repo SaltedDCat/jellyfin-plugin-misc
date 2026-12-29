@@ -19,7 +19,9 @@ internal sealed class ScanMonitorService(
 {
     private const string RefreshLibraryKey = "RefreshLibrary";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan StaleRefreshAge = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan ActiveStaleRefreshAge = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan IdleStaleRefreshAge = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan ReconcileGracePeriod = TimeSpan.FromSeconds(3);
 
     private readonly object _folderCacheLock = new();
     private (string Path, string LibraryName)[] _virtualFolderPaths = [];
@@ -51,7 +53,9 @@ internal sealed class ScanMonitorService(
                         tailer.Poll();
                     }
 
-                    store.PruneStaleRefreshes(StaleRefreshAge);
+                    ReconcileActiveRefreshes(ReconcileGracePeriod);
+                    var isScanRunning = _refreshTaskWorker is { State: TaskState.Running } || libraryManager.IsScanRunning;
+                    store.PruneStaleRefreshes(isScanRunning ? ActiveStaleRefreshAge : IdleStaleRefreshAge);
 
                     if (_refreshTaskWorker is null)
                     {
@@ -232,13 +236,16 @@ internal sealed class ScanMonitorService(
         }
 
         var progress = args.Argument.Item2;
+        var queried = providerManager.GetRefreshProgress(item.Id);
+        if (!queried.HasValue)
+        {
+            store.RemoveActiveRefresh(item.Id);
+            return;
+        }
+
         if (progress <= 0)
         {
-            var queried = providerManager.GetRefreshProgress(item.Id);
-            if (queried.HasValue)
-            {
-                progress = queried.Value;
-            }
+            progress = queried.Value;
         }
 
         var (id, name, path, itemType, libraryName) = ExtractItemInfo(item);
@@ -342,6 +349,7 @@ internal sealed class ScanMonitorService(
         }
 
         _currentTaskStartedUtc = null;
+        ReconcileActiveRefreshes(TimeSpan.Zero);
         store.UpdateTaskStatus(new TaskStatusSnapshot(
             IsScanRunning: false,
             TaskName: worker.Name,
@@ -356,6 +364,9 @@ internal sealed class ScanMonitorService(
             entryDetail: detail,
             forceBroadcast: true);
     }
+
+    private void ReconcileActiveRefreshes(TimeSpan gracePeriod) =>
+        store.ReconcileActiveRefreshes(providerManager.GetRefreshProgress, gracePeriod);
 
     private static bool IsRefreshLibraryTask(IScheduledTaskWorker? worker) =>
         worker is not null &&

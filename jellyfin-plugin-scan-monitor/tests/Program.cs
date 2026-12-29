@@ -74,15 +74,73 @@ static void Assert(bool condition, string message)
         Assert(evicted.Entries.Count == 100, $"Expected 100 retained entries, got {evicted.Entries.Count}");
         Assert(evicted.Entries[0].ItemName == "Item-129", "Expected newest entry first");
 
+        // Late/orphan progress must not resurrect completed or unknown items
+        store.RecordRefreshProgress(itemId, "Inception", "/media/movies/Inception.mkv", "Movie", "Movies", 30, t0.AddSeconds(9));
+        store.RecordRefreshProgress(Guid.NewGuid(), "Ghost", "/media/ghost.mkv", "Movie", "Movies", 50, t0.AddSeconds(10));
+        Assert(store.GetSnapshot().ActiveRefreshes.Count == 0, "Expected late/orphan progress to be ignored");
+
+        // RemoveActiveRefresh
+        var removeId = Guid.NewGuid();
+        store.RecordRefreshStarted(removeId, "Removable", "/media/rem.mkv", "Movie", "Movies", t0);
+        Assert(store.RemoveActiveRefresh(removeId), "Expected RemoveActiveRefresh to return true for active item");
+        Assert(!store.RemoveActiveRefresh(removeId), "Expected RemoveActiveRefresh to return false for absent item");
+        Assert(store.GetSnapshot().ActiveRefreshes.Count == 0, "Expected active item removed by RemoveActiveRefresh");
+
+        // ReconcileActiveRefreshes: grace period, active progress kept, null removed, concurrent restart preserved
+        var youngId = Guid.NewGuid();
+        var oldGoneId = Guid.NewGuid();
+        var oldActiveId = Guid.NewGuid();
+        var restartedId = Guid.NewGuid();
+        store.RecordRefreshStarted(youngId, "Young", "/media/young.mkv", "Movie", "Movies", t0.AddSeconds(10));
+        store.RecordRefreshStarted(oldGoneId, "OldGone", "/media/old-gone.mkv", "Movie", "Movies", t0);
+        store.RecordRefreshStarted(oldActiveId, "OldActive", "/media/old-active.mkv", "Movie", "Movies", t0);
+        store.RecordRefreshStarted(restartedId, "Restarted", "/media/restarted.mkv", "Movie", "Movies", t0);
+
+        var reconciled = store.ReconcileActiveRefreshes(
+            id =>
+            {
+                if (id == restartedId)
+                {
+                    // Simulate a fresh refresh starting while lookup is in progress
+                    store.RecordRefreshStarted(restartedId, "Restarted", "/media/restarted.mkv", "Movie", "Movies", t0.AddSeconds(15));
+                    return null;
+                }
+
+                return id == oldActiveId ? 42.0 : null;
+            },
+            gracePeriod: TimeSpan.FromSeconds(3),
+            nowUtc: t0.AddSeconds(11));
+        Assert(reconciled == 1, $"Expected 1 item reconciled (oldGoneId), got {reconciled}");
+        var afterReconcileIds = store.GetSnapshot().ActiveRefreshes.Select(a => a.ItemId).ToHashSet();
+        Assert(!afterReconcileIds.Contains(oldGoneId), "Expected oldGoneId removed");
+        Assert(afterReconcileIds.Contains(youngId), "Expected youngId kept within grace period");
+        Assert(afterReconcileIds.Contains(oldActiveId), "Expected oldActiveId kept while progress reported");
+        Assert(afterReconcileIds.Contains(restartedId), "Expected restartedId kept after concurrent restart");
+
+        var reconciledZero = store.ReconcileActiveRefreshes(_ => null, TimeSpan.Zero, t0.AddSeconds(16));
+        Assert(reconciledZero == 3, $"Expected 3 remaining items reconciled with zero grace period, got {reconciledZero}");
+        Assert(store.GetSnapshot().ActiveRefreshes.Count == 0, "Expected no active refreshes after zero-grace reconcile");
+
         // Stale refresh pruning
         var staleId = Guid.NewGuid();
         store.RecordRefreshStarted(staleId, "Stale", "/media/stale.mkv", "Movie", "Movies", t0);
         var pruned = store.PruneStaleRefreshes(TimeSpan.FromMinutes(30), t0.AddMinutes(45));
         Assert(pruned == 1, "Expected 1 stale refresh pruned");
 
+        // Clear() preserves active refreshes while scanning, clears them when idle
+        var duringScanId = Guid.NewGuid();
+        store.RecordRefreshStarted(duringScanId, "DuringScan", "/media/scan.mkv", "Movie", "Movies", t0);
+        store.SyncScanRunning(true);
+        store.Clear();
+        Assert(store.GetSnapshot().ActiveRefreshes.Count == 1, "Expected Clear() to preserve active refreshes while scan is running");
+        store.SyncScanRunning(false);
+        store.Clear();
+        Assert(store.GetSnapshot().ActiveRefreshes.Count == 0, "Expected Clear() to clear active refreshes when idle");
+
         // Controller Snapshot & Clear
+        store.RecordItemEvent("added", Guid.NewGuid(), "SnapItem", "/media/snap.mkv", "Movie", "Movies", "新增条目");
         var controller = new ScanMonitorController(store);
-        var ctrlSnapResult = controller.GetSnapshot(limit: 10);
+        var ctrlSnapResult = controller.GetSnapshot(limit: 1);
         Assert(ctrlSnapResult is ContentResult { ContentType: "application/json; charset=utf-8", Content: not null }, "Expected camelCase JSON ContentResult from GetSnapshot");
         var ctrlContent = (ContentResult)ctrlSnapResult;
         using (var doc = JsonDocument.Parse(ctrlContent.Content!))
@@ -92,7 +150,7 @@ static void Assert(bool condition, string message)
             {
                 Assert(root.TryGetProperty(key, out _), $"Expected camelCase property '{key}' in Snapshot JSON");
             }
-            Assert(root.GetProperty("entries").GetArrayLength() == 10, "Controller snapshot limit failed");
+            Assert(root.GetProperty("entries").GetArrayLength() == 1, "Controller snapshot limit failed");
         }
         var clearResult = controller.Clear();
         Assert(clearResult is NoContentResult, "Expected NoContent from Clear");

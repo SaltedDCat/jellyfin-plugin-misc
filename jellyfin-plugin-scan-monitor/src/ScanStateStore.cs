@@ -167,30 +167,20 @@ public sealed class ScanStateStore
         string? stateJson;
         lock (_gate)
         {
-            if (_activeRefreshes.TryGetValue(itemId, out var existing))
+            if (!_activeRefreshes.TryGetValue(itemId, out var existing))
             {
-                _activeRefreshes[itemId] = existing with
-                {
-                    Name = string.IsNullOrWhiteSpace(name) ? existing.Name : name,
-                    Path = string.IsNullOrWhiteSpace(path) ? existing.Path : path,
-                    ItemType = string.IsNullOrWhiteSpace(itemType) ? existing.ItemType : itemType,
-                    LibraryName = string.IsNullOrWhiteSpace(libraryName) ? existing.LibraryName : libraryName,
-                    Progress = clamped,
-                    UpdatedUtc = now
-                };
+                return;
             }
-            else
+
+            _activeRefreshes[itemId] = existing with
             {
-                _activeRefreshes[itemId] = new ActiveRefreshInfo(
-                    itemId,
-                    name,
-                    path,
-                    itemType,
-                    libraryName,
-                    clamped,
-                    StartedUtc: now,
-                    UpdatedUtc: now);
-            }
+                Name = string.IsNullOrWhiteSpace(name) ? existing.Name : name,
+                Path = string.IsNullOrWhiteSpace(path) ? existing.Path : path,
+                ItemType = string.IsNullOrWhiteSpace(itemType) ? existing.ItemType : itemType,
+                LibraryName = string.IsNullOrWhiteSpace(libraryName) ? existing.LibraryName : libraryName,
+                Progress = clamped,
+                UpdatedUtc = now
+            };
 
             stateJson = BuildThrottledStateJsonLocked(force: false);
         }
@@ -337,6 +327,104 @@ public sealed class ScanStateStore
         }
 
         return true;
+    }
+
+    internal bool RemoveActiveRefresh(Guid itemId)
+    {
+        string? stateJson = null;
+        bool removed;
+        lock (_gate)
+        {
+            removed = _activeRefreshes.Remove(itemId);
+            if (removed)
+            {
+                stateJson = BuildThrottledStateJsonLocked(force: true);
+            }
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return removed;
+    }
+
+    internal int ReconcileActiveRefreshes(
+        Func<Guid, double?> progressLookup,
+        TimeSpan gracePeriod,
+        DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        List<(Guid ItemId, DateTime UpdatedUtc)>? candidates = null;
+        lock (_gate)
+        {
+            foreach (var pair in _activeRefreshes)
+            {
+                if (gracePeriod <= TimeSpan.Zero || now - pair.Value.UpdatedUtc >= gracePeriod)
+                {
+                    candidates ??= [];
+                    candidates.Add((pair.Key, pair.Value.UpdatedUtc));
+                }
+            }
+        }
+
+        if (candidates is null || candidates.Count == 0)
+        {
+            return 0;
+        }
+
+        List<(Guid ItemId, DateTime UpdatedUtc)>? toRemove = null;
+        foreach (var candidate in candidates)
+        {
+            double? currentProgress;
+            try
+            {
+                currentProgress = progressLookup(candidate.ItemId);
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (currentProgress is null)
+            {
+                toRemove ??= [];
+                toRemove.Add(candidate);
+            }
+        }
+
+        if (toRemove is null || toRemove.Count == 0)
+        {
+            return 0;
+        }
+
+        var removed = 0;
+        string? stateJson = null;
+        lock (_gate)
+        {
+            foreach (var (itemId, updatedUtc) in toRemove)
+            {
+                if (_activeRefreshes.TryGetValue(itemId, out var current) &&
+                    current.UpdatedUtc == updatedUtc &&
+                    _activeRefreshes.Remove(itemId))
+                {
+                    removed++;
+                }
+            }
+
+            if (removed > 0)
+            {
+                stateJson = BuildThrottledStateJsonLocked(force: true);
+            }
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return removed;
     }
 
     internal int PruneStaleRefreshes(TimeSpan maxAge, DateTime? nowUtc = null)
@@ -486,6 +574,10 @@ public sealed class ScanStateStore
         {
             _entries.Clear();
             _recentLogs.Clear();
+            if (!_taskStatus.IsScanRunning)
+            {
+                _activeRefreshes.Clear();
+            }
             _added = 0;
             _updated = 0;
             _removed = 0;
