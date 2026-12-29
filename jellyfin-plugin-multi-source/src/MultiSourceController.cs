@@ -31,7 +31,7 @@ public sealed class MultiSourceController(
 
         var userIdClaim = User.FindFirst("Jellyfin-UserId")?.Value
             ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        if (Guid.TryParse(userIdClaim, out var userId))
+        if (Guid.TryParse(userIdClaim, out var userId) && userId != Guid.Empty)
         {
             var user = users.GetUserById(userId);
             if (user is not null && !item.IsVisible(user))

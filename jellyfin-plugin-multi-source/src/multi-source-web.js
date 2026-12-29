@@ -5,7 +5,7 @@
     window.__saltedDCatMultiSourceLoaded = true;
 
     const STORAGE_KEY = 'salteddcat.multisource.preferredKey';
-    const CACHE_TTL_MS = 5000;
+    const CACHE_TTL_MS = 10000;
     const PLAYBACK_INFO_RE = /\/Items\/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})\/PlaybackInfo(?:\?|$)/i;
 
     /** @type {Map<string, { id: string, key: string }>} */
@@ -101,6 +101,7 @@
 
     // Install PlaybackInfo interceptors immediately before Jellyfin Web runs playback requests.
     const originalXhrOpen = XMLHttpRequest.prototype.open;
+    const originalXhrSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader;
     const originalXhrSend = XMLHttpRequest.prototype.send;
 
     XMLHttpRequest.prototype.open = function (method, url, async, user, password) {
@@ -109,19 +110,31 @@
         this.__msAsync = async;
         this.__msUser = user;
         this.__msPassword = password;
+        this.__msHeaders = [];
         return originalXhrOpen.apply(this, arguments);
+    };
+
+    XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+        if (Array.isArray(this.__msHeaders)) {
+            this.__msHeaders.push([name, value]);
+        }
+        return originalXhrSetRequestHeader.apply(this, arguments);
     };
 
     XMLHttpRequest.prototype.send = function (body) {
         if (typeof this.__msUrl === 'string' && PLAYBACK_INFO_RE.test(this.__msUrl)) {
             const rewritten = rewritePlaybackInfoUrl(this.__msUrl, body);
             if (rewritten !== this.__msUrl) {
+                const savedHeaders = Array.isArray(this.__msHeaders) ? this.__msHeaders.slice() : [];
                 const args = [this.__msMethod, rewritten];
                 if (arguments.length > 0 || this.__msAsync !== undefined) args.push(this.__msAsync !== false);
                 if (this.__msUser !== undefined) args.push(this.__msUser);
                 if (this.__msPassword !== undefined) args.push(this.__msPassword);
                 originalXhrOpen.apply(this, args);
                 this.__msUrl = rewritten;
+                for (const [name, value] of savedHeaders) {
+                    originalXhrSetRequestHeader.call(this, name, value);
+                }
             }
         }
         return originalXhrSend.apply(this, arguments);
@@ -193,6 +206,14 @@
                 select.setAttribute('label', '播放源');
                 select.setAttribute('aria-label', '播放源');
             }
+            window.requestAnimationFrame(() => {
+                if (!container.querySelector('.selectLabel')) {
+                    const labelEl = document.createElement('label');
+                    labelEl.className = 'selectLabel';
+                    labelEl.textContent = '播放源';
+                    select.before(labelEl);
+                }
+            });
             select.addEventListener('change', () => {
                 syncDisplayValue(container, select);
                 const versionSelect = form.querySelector('.selectSource');
@@ -214,7 +235,7 @@
         const valueEl = container.querySelector('.detailTrackValue');
         if (!valueEl) return;
         const opt = select.options[select.selectedIndex];
-        valueEl.textContent = opt ? opt.textContent : '';
+        valueEl.textContent = opt ? (opt.label || opt.textContent) : '';
     }
 
     function renderMirrorOptions(form, data) {
@@ -325,17 +346,29 @@
         if (!apiClient || typeof apiClient.getUrl !== 'function') return null;
 
         const url = apiClient.getUrl('MultiSource/Items/' + encodeURIComponent(itemId));
-        const token = typeof apiClient.accessToken === 'function' ? apiClient.accessToken() : '';
-        const headers = token ? { 'X-Emby-Token': token } : {};
-
-        const res = await fetch(url, { method: 'GET', headers, signal });
-        if (!res.ok) return null;
-        const json = await res.json();
-        const normalized = normalizeResponse(json);
-        if (normalized) {
-            itemCache.set(key, { data: normalized, ts: Date.now() });
+        const headers = { 'Accept': 'application/json' };
+        if (typeof apiClient.setRequestHeaders === 'function') {
+            apiClient.setRequestHeaders(headers);
         }
-        return normalized;
+        if (!headers.Authorization && typeof apiClient.accessToken === 'function' && apiClient.accessToken()) {
+            headers.Authorization = 'MediaBrowser Token="' + apiClient.accessToken() + '"';
+        }
+
+        try {
+            const res = await fetch(url, { method: 'GET', headers, signal });
+            if (!res.ok) {
+                itemCache.set(key, { data: null, ts: Date.now() });
+                return null;
+            }
+            const json = await res.json();
+            const normalized = normalizeResponse(json);
+            itemCache.set(key, { data: normalized, ts: Date.now() });
+            return normalized;
+        } catch (err) {
+            if (signal?.aborted) throw err;
+            itemCache.set(key, { data: null, ts: Date.now() });
+            return null;
+        }
     }
 
     function bindVersionSelect(form, versionSelect) {
@@ -371,11 +404,11 @@
         const normalizedItemId = normalizeId(itemId);
         let st = pageState.get(versionSelect);
         if (!st) {
-            st = { controller: null, itemId: null, data: null };
+            st = { controller: null, itemId: null, loadedItemId: null, data: null };
             pageState.set(versionSelect, st);
         }
 
-        if (st.itemId === normalizedItemId && st.data) {
+        if (st.loadedItemId === normalizedItemId) {
             renderMirrorOptions(form, st.data);
             return;
         }
@@ -388,17 +421,22 @@
         const controller = new AbortController();
         st.controller = controller;
         st.itemId = normalizedItemId;
+        st.loadedItemId = null;
         st.data = null;
 
         fetchItemSources(itemId, controller.signal)
             .then(data => {
                 if (controller.signal.aborted || st.itemId !== normalizedItemId) return;
                 st.controller = null;
+                st.loadedItemId = normalizedItemId;
                 st.data = data;
                 renderMirrorOptions(form, data);
             })
             .catch(() => {
-                if (st.controller === controller) st.controller = null;
+                if (st.controller === controller) {
+                    st.controller = null;
+                    st.loadedItemId = normalizedItemId;
+                }
             });
     }
 
@@ -419,7 +457,14 @@
         });
     }
 
-    const observer = new MutationObserver(scheduleScan);
+    const observer = new MutationObserver(records => {
+        const onlySelf = records.every(rec => {
+            const target = rec.target instanceof Element ? rec.target : rec.target?.parentElement;
+            return target && target.closest('.selectMirrorSourceContainer');
+        });
+        if (onlySelf) return;
+        scheduleScan();
+    });
     if (document.documentElement) {
         observer.observe(document.documentElement, {
             childList: true,
