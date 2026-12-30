@@ -9,7 +9,8 @@ internal sealed record DirectoryIndex(
     IReadOnlyList<VideoFileDescriptor> Videos,
     IReadOnlyList<MirrorSourceEntry> Mirrors,
     int MissingVideos = 0,
-    int UnindexedMirrors = 0);
+    int UnindexedMirrors = 0,
+    IReadOnlyList<IndexIssue>? Issues = null);
 
 // A directory is the unit of matching: adding a longer video stem can change another video's mirrors.
 internal sealed class NstrmIndexStore(string dataPath)
@@ -36,13 +37,14 @@ internal sealed class NstrmIndexStore(string dataPath)
             CREATE TABLE IF NOT EXISTS directories (
                 path TEXT PRIMARY KEY, modified INTEGER NOT NULL, scanned INTEGER NOT NULL,
                 videos TEXT NOT NULL, mirrors TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS issues (path TEXT PRIMARY KEY, details TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS diagnostics (path TEXT PRIMARY KEY, missing INTEGER NOT NULL, unindexed INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS full_scan (id INTEGER PRIMARY KEY CHECK(id=1), completed INTEGER NOT NULL);
             SELECT completed FROM full_scan WHERE id=1;
             """;
         DateTime? lastScan = cmd.ExecuteScalar() is long ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
         var rows = new Dictionary<string, DirectoryIndex>(StringComparer.Ordinal);
-        cmd.CommandText = "SELECT path, modified, scanned, videos, mirrors, IFNULL(missing,0), IFNULL(unindexed,0) FROM directories LEFT JOIN diagnostics USING(path)";
+        cmd.CommandText = "SELECT path, modified, scanned, videos, mirrors, IFNULL(missing,0), IFNULL(unindexed,0), details FROM directories LEFT JOIN diagnostics USING(path) LEFT JOIN issues USING(path)";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -51,7 +53,8 @@ internal sealed class NstrmIndexStore(string dataPath)
                 new DateTime(reader.GetInt64(2), DateTimeKind.Utc),
                 JsonSerializer.Deserialize<List<VideoFileDescriptor>>(reader.GetString(3))!,
                 JsonSerializer.Deserialize<List<MirrorSourceEntry>>(reader.GetString(4))!,
-                reader.GetInt32(5), reader.GetInt32(6)));
+                reader.GetInt32(5), reader.GetInt32(6),
+                reader.IsDBNull(7) ? null : JsonSerializer.Deserialize<List<IndexIssue>>(reader.GetString(7))));
         }
 
         return (rows, lastScan);
@@ -65,7 +68,7 @@ internal sealed class NstrmIndexStore(string dataPath)
         cmd.Transaction = tx;
         if (fullScan.HasValue)
         {
-            cmd.CommandText = "DELETE FROM diagnostics; DELETE FROM directories; INSERT OR REPLACE INTO full_scan VALUES (1, $time)";
+            cmd.CommandText = "DELETE FROM issues; DELETE FROM diagnostics; DELETE FROM directories; INSERT OR REPLACE INTO full_scan VALUES (1, $time)";
             cmd.Parameters.AddWithValue("$time", fullScan.Value.Ticks);
             cmd.ExecuteNonQuery();
         }
@@ -77,12 +80,14 @@ internal sealed class NstrmIndexStore(string dataPath)
             cmd.Parameters.AddWithValue("$path", path);
             if (row is null)
             {
-                cmd.CommandText = "DELETE FROM diagnostics WHERE path=$path; DELETE FROM directories WHERE path=$path";
+                cmd.CommandText = "DELETE FROM issues WHERE path=$path; DELETE FROM diagnostics WHERE path=$path; DELETE FROM directories WHERE path=$path";
             }
             else
             {
                 cmd.CommandText = "INSERT OR REPLACE INTO directories VALUES ($path, $modified, $scanned, $videos, $mirrors); " +
-                    "INSERT OR REPLACE INTO diagnostics VALUES ($path, $missing, $unindexed)";
+                    "INSERT OR REPLACE INTO diagnostics VALUES ($path, $missing, $unindexed); " +
+                    "INSERT OR REPLACE INTO issues VALUES ($path, $details)";
+                cmd.Parameters.AddWithValue("$details", JsonSerializer.Serialize(row.Issues ?? []));
                 cmd.Parameters.AddWithValue("$missing", row.MissingVideos);
                 cmd.Parameters.AddWithValue("$unindexed", row.UnindexedMirrors);
                 cmd.Parameters.AddWithValue("$modified", row.ModifiedUtc.Ticks);

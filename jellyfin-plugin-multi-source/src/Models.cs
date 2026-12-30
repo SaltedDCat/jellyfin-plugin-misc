@@ -2,7 +2,10 @@ using MediaBrowser.Model.MediaInfo;
 
 namespace Jellyfin.Plugin.MultiSource;
 
-public sealed record VideoFileDescriptor(Guid Id, string Path, string Name);
+public sealed record VideoFileDescriptor(Guid Id, string Path, string Name, string Type = "Video");
+
+public sealed record IndexIssue(string Kind, string Path, string Reason, DateTime CheckedUtc,
+    Guid? ItemId = null, string? Name = null, string? ItemType = null, int? MirrorCount = null);
 
 public sealed record ParsedNstrmContent(
     string Url,
@@ -13,7 +16,7 @@ public sealed record ParsedNstrmContent(
     MediaProtocol Protocol,
     bool IsRemote);
 
-public sealed class MirrorSourceEntry
+public sealed record MirrorSourceEntry
 {
     public string SourceId { get; set; } = "";
     public Guid OwnerVersionId { get; set; }
@@ -62,6 +65,8 @@ public sealed class AdminStatusDto
     public bool IsScanning { get; set; }
     public int VersionsWithMirrors { get; set; }
     public int TotalMirrors { get; set; }
+    public int DuplicatePaths { get; set; }
+    public int FailedDirectories { get; set; }
     public int MissingVideos { get; set; }
     public int UnindexedMirrors { get; set; }
     public int TrackedDirectories { get; set; }

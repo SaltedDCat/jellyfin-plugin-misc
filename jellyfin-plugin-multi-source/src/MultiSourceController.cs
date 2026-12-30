@@ -60,6 +60,10 @@ public sealed class MultiSourceController(
     public ActionResult<AdminStatusDto> GetStatus()
         => Ok(index.GetStatus());
 
+    [HttpGet("Admin/Diagnostics")]
+    [Authorize(Policy = "RequiresElevation")]
+    public ActionResult<IReadOnlyList<IndexIssue>> GetDiagnostics() => Ok(index.GetIssues());
+
     [HttpPost("Admin/Scan")]
     [Authorize(Policy = "RequiresElevation")]
     public async Task<ActionResult<ScanSummaryDto>> ScanNow(CancellationToken cancellationToken)

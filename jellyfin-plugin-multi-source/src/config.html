@@ -55,7 +55,27 @@
                         <div class="ms-stat-label">未索引镜像（含读取或解析失败）</div>
                         <div class="ms-stat-value" id="msStatUnindexedMirrors">-</div>
                     </div>
+                    <div class="ms-stat-card"><div class="ms-stat-label">重复路径</div><div class="ms-stat-value" id="msDuplicates">-</div></div>
+                    <div class="ms-stat-card"><div class="ms-stat-label">扫描失败目录</div><div class="ms-stat-value" id="msFailures">-</div></div>
                 </div>
+                <details>
+                    <summary style="cursor:pointer">诊断详情</summary>
+                    <div class="ms-actions">
+                        <select is="emby-select" id="msKind" aria-label="筛选诊断类型" style="max-width:16em">
+                            <option value="">全部</option><option value="MissingVideo">缺失候选</option>
+                            <option value="DirectoryError">目录失败</option><option value="DuplicatePath">重复路径</option>
+                            <option value="UnindexedMirror">未索引镜像</option>
+                        </select>
+                        <button is="emby-button" type="button" class="raised" id="msExport" disabled>导出筛选结果 CSV</button>
+                        <span id="msIssueCount" class="ms-hint" aria-live="polite"></span>
+                    </div>
+                    <div style="max-height:32em;overflow:auto">
+                        <table class="ms-rules-table" style="overflow-wrap:anywhere;min-width:45em">
+                            <thead><tr><th>类别</th><th>路径</th><th>条目与 ID</th><th>原因</th><th>检查时间</th></tr></thead>
+                            <tbody id="msIssues"></tbody>
+                        </table>
+                    </div>
+                </details>
                 <div class="ms-actions">
                     <button is="emby-button" type="button" class="raised button-accent" id="msBtnScan"><span>立即扫描镜像文件</span></button>
                     <button is="emby-button" type="button" class="raised" id="msBtnRefreshStatus"><span>刷新状态</span></button>
@@ -200,9 +220,64 @@
                 }
             }
 
+            const kind = page.querySelector('#msKind');
+            const exportButton = page.querySelector('#msExport');
+            const issueCount = page.querySelector('#msIssueCount');
+            const issuesBody = page.querySelector('#msIssues');
+            const kinds = Object.fromEntries(Array.from(kind.options, o => [o.value, o.text]));
+            let issues = [];
+            let filtered = [];
+            let generation = 0;
+
+            function renderIssues() {
+                filtered = issues.filter(i => !kind.value || i.kind === kind.value);
+                exportButton.disabled = !filtered.length;
+                issueCount.textContent = filtered.length + ' 条记录（按条目列出）';
+                issuesBody.replaceChildren();
+                for (const i of filtered) {
+                    const row = issuesBody.insertRow();
+                    const item = [i.itemType, i.name, i.itemId].filter(Boolean).join(' · ');
+                    const reason = i.reason + (i.mirrorCount == null ? '' : ' · 镜像 ' + i.mirrorCount);
+                    for (const value of [kinds[i.kind], i.path, item, reason, formatTime(i.checkedUtc)]) {
+                        row.insertCell().textContent = value;
+                    }
+                }
+            }
+
+            kind.addEventListener('change', renderIssues);
+            exportButton.addEventListener('click', function () {
+                const rows = [['类别','路径','条目类型','名称','ID','原因','镜像数','检查时间 UTC']];
+                for (const i of filtered) rows.push([kinds[i.kind],i.path,i.itemType,i.name,i.itemId,i.reason,i.mirrorCount,i.checkedUtc]);
+                function quote(value) {
+                    const s = String(value ?? '');
+                    return '"' + (/^\s*[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"';
+                }
+                const text = '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n');
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([text], {type:'text/csv;charset=utf-8'}));
+                link.download = 'multi-source-diagnostics.csv';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+            });
+
             function loadStatus() {
+                const current = ++generation;
+                issues = [];
+                renderIssues();
+                issueCount.textContent = '正在加载…';
+                ApiClient.getJSON(ApiClient.getUrl('MultiSource/Admin/Diagnostics')).then(function (data) {
+                    if (current !== generation) return;
+                    issues = data.map(i => Object.fromEntries(Object.entries(i).map(([key, value]) =>
+                        [key[0].toLowerCase() + key.slice(1), value])));
+                    renderIssues();
+                }).catch(function () {
+                    if (current === generation) issueCount.textContent = '获取诊断失败';
+                });
                 const url = ApiClient.getUrl('MultiSource/Admin/Status');
                 ApiClient.getJSON(url).then(function (status) {
+                    if (current !== generation) return;
+                    page.querySelector('#msDuplicates').textContent = status.DuplicatePaths ?? status.duplicatePaths ?? 0;
+                    page.querySelector('#msFailures').textContent = status.FailedDirectories ?? status.failedDirectories ?? 0;
                     page.querySelector('#msStatVersions').textContent = status.VersionsWithMirrors ?? status.versionsWithMirrors ?? 0;
                     page.querySelector('#msStatMirrors').textContent = status.TotalMirrors ?? status.totalMirrors ?? 0;
                     page.querySelector('#msStatDirs').textContent = status.TrackedDirectories ?? status.trackedDirectories ?? 0;

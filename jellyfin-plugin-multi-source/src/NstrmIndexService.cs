@@ -120,7 +120,7 @@ public sealed class NstrmIndexService
         }
 
         _snapshot = Snapshot.Empty.Apply(rows.ToDictionary(p => p.Key, p => (DirectoryIndex?)p.Value));
-        return lastScan is null;
+        return lastScan is null || rows.Values.Any(row => row.Issues is null);
     }
 
     private void Publish(Dictionary<string, DirectoryIndex?> changes, DateTime? fullScan, CancellationToken token)
@@ -177,7 +177,7 @@ public sealed class NstrmIndexService
                     videosByDir[dir] = list;
                 }
 
-                list.Add(new VideoFileDescriptor(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path)));
+                list.Add(new VideoFileDescriptor(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path), video.GetType().Name));
             }
 
             offset += page.Items.Count;
@@ -217,7 +217,7 @@ public sealed class NstrmIndexService
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     errors++;
-                    changes[dir] = RetainKnownMirrors(dir, videos);
+                    changes[dir] = RetainKnownMirrors(dir, videos, ex);
                     _logger.LogWarning(ex, "MultiSource 扫描目录失败: {Directory}", dir);
                 }
 
@@ -231,7 +231,7 @@ public sealed class NstrmIndexService
             {
                 DirectoriesScanned = dirsProcessed,
                 VideosIndexed = videoCount,
-                MirrorsIndexed = _snapshot.Sources.Count,
+                MirrorsIndexed = CountFiles(_snapshot),
                 Errors = errors,
                 CompletedAtUtc = nowUtc
             };
@@ -248,12 +248,15 @@ public sealed class NstrmIndexService
         }
     }
 
-    private DirectoryIndex RetainKnownMirrors(string dir, List<VideoFileDescriptor> videos)
+    private DirectoryIndex RetainKnownMirrors(string dir, List<VideoFileDescriptor> videos, Exception error)
     {
         var ids = videos.Select(v => v.Id).ToHashSet();
-        return _snapshot.Directories.TryGetValue(dir, out var old)
-            ? old with { Videos = videos, Mirrors = old.Mirrors.Where(m => ids.Contains(m.OwnerVersionId)).ToArray() }
-            : new(default, default, videos, []);
+        var mirrors = _snapshot.Directories.TryGetValue(dir, out var old)
+            ? old.Mirrors.Where(m => ids.Contains(m.OwnerVersionId)).ToArray() : [];
+        var now = DateTime.UtcNow;
+        var issues = videos.Select(v => new IndexIssue("DirectoryError", dir, error.GetType().Name,
+            now, v.Id, v.Name, v.Type)).ToArray();
+        return new(default, now, videos, mirrors, Issues: issues);
     }
 
     internal async Task UpdateAsync(IReadOnlyDictionary<Guid, VideoFileDescriptor?> updates, CancellationToken token,
@@ -305,7 +308,7 @@ public sealed class NstrmIndexService
                     {
                         if (current.Count == 0 || current.Count != row.Videos.Count ||
                             !current.ToHashSet().SetEquals(row.Videos) ||
-                            row.MissingVideos > 0 ||
+                            row.MissingVideos > 0 || row.UnindexedMirrors > 0 || row.ModifiedUtc == default ||
                             current.Any(v => v.Path.EndsWith(".strm", StringComparison.OrdinalIgnoreCase) && !File.Exists(v.Path)) ||
                             Directory.GetLastWriteTimeUtc(dir) != row.ModifiedUtc ||
                             row.Mirrors.Any(m => !File.Exists(m.FilePath) || File.GetLastWriteTimeUtc(m.FilePath) > row.ScannedUtc))
@@ -332,7 +335,7 @@ public sealed class NstrmIndexService
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    changes[dir] = RetainKnownMirrors(dir, videos);
+                    changes[dir] = RetainKnownMirrors(dir, videos, ex);
                     _logger.LogWarning(ex, "MultiSource 增量扫描失败: {Directory}", dir);
                 }
             }
@@ -364,9 +367,25 @@ public sealed class NstrmIndexService
         }
 
         // Keep the inventory for recovery when a missing file reappears, but never let it win a prefix match.
-        var present = videos.Where(v => files.Contains(v.Path) || Directory.Exists(v.Path)).ToList();
-        var mirrors = NstrmParser.MatchDirectoryMirrors(present, mirrorFiles, extensions, config);
-        return new(mtimeUtc, started, videos, mirrors, videos.Count - present.Count, mirrorFiles.Count - mirrors.Count);
+        var issues = new List<IndexIssue>();
+        var present = new List<VideoFileDescriptor>();
+        foreach (var video in videos)
+        {
+            if (files.Contains(video.Path) || Directory.Exists(video.Path)) present.Add(video);
+            else issues.Add(new("MissingVideo", video.Path, "目录中没有该文件", started, video.Id, video.Name, video.Type));
+        }
+
+        var mirrors = NstrmParser.MatchDirectoryMirrors(present, mirrorFiles, extensions, config,
+            report: (path, reason) => issues.Add(new("UnindexedMirror", path, reason, started)));
+        foreach (var group in present.GroupBy(v => v.Path, files.Comparer).Where(g => g.Count() > 1))
+        {
+            foreach (var video in group)
+                issues.Add(new("DuplicatePath", group.Key, "多个条目共享路径", started, video.Id, video.Name,
+                    video.Type, mirrors.Count(m => m.OwnerVersionId == video.Id)));
+        }
+
+        return new(mtimeUtc, started, videos, mirrors, videos.Count - present.Count,
+            issues.Count(i => i.Kind == "UnindexedMirror"), issues);
     }
 
     public IReadOnlyList<MirrorSourceEntry> GetMirrorsForVersion(Guid versionId)
@@ -524,12 +543,21 @@ public sealed class NstrmIndexService
         return bestMirror.Priority < primaryPriority ? bestMirror : null;
     }
 
+    public IReadOnlyList<IndexIssue> GetIssues() => _snapshot.Directories.Values
+        .SelectMany(row => row.Issues ?? []).OrderBy(i => i.Kind).ThenBy(i => i.Path).ThenBy(i => i.ItemId).ToArray();
+
+    private static int CountFiles(Snapshot snapshot) => snapshot.Directories.Values.Sum(row =>
+        row.Mirrors.Select(m => m.FilePath).Distinct(StringComparer.Ordinal).Count());
+
     public AdminStatusDto GetStatus() => new()
     {
         Enabled = Plugin.Settings.Enabled,
         IsScanning = _isScanning,
         VersionsWithMirrors = _snapshot.Versions.Count,
-        TotalMirrors = _snapshot.Sources.Count,
+        TotalMirrors = CountFiles(_snapshot),
+        DuplicatePaths = _snapshot.Directories.Values.SelectMany(row => row.Issues ?? [])
+            .Where(i => i.Kind == "DuplicatePath").Select(i => i.Path).Distinct().Count(),
+        FailedDirectories = _snapshot.Directories.Values.Count(row => row.Issues?.Any(i => i.Kind == "DirectoryError") == true),
         MissingVideos = _snapshot.Directories.Values.Sum(row => row.MissingVideos),
         UnindexedMirrors = _snapshot.Directories.Values.Sum(row => row.UnindexedMirrors),
         TrackedDirectories = _snapshot.Directories.Count,
@@ -630,7 +658,7 @@ public sealed class NstrmIndexHostedService(
     private void OnItemChanged(object? sender, ItemChangeEventArgs e)
     {
         if (Plugin.Settings.Enabled && e.Item is Video video && !string.IsNullOrWhiteSpace(video.Path))
-            _events.Writer.TryWrite((video.Id, new(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path))));
+            _events.Writer.TryWrite((video.Id, new(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path), video.GetType().Name)));
     }
 
     private void OnItemRemoved(object? sender, ItemChangeEventArgs e)

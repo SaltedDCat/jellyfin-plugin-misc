@@ -231,20 +231,16 @@ internal static partial class NstrmParser
         IReadOnlyList<string> mirrorFiles,
         IReadOnlyCollection<string> extensions,
         Configuration config,
-        Func<string, ParsedNstrmContent?>? contentReader = null)
+        Func<string, ParsedNstrmContent?>? contentReader = null,
+        Action<string, string>? report = null)
     {
-        if (videos.Count == 0 || mirrorFiles.Count == 0 || extensions.Count == 0)
+        if (mirrorFiles.Count == 0 || extensions.Count == 0)
         {
             return [];
         }
 
         var candidates = BuildCandidatePrefixes(videos);
-        if (candidates.Count == 0)
-        {
-            return [];
-        }
-
-        contentReader ??= ReadFileContentSafe;
+        var owners = videos.ToLookup(v => v.Path, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         var matched = new List<MirrorSourceEntry>();
         var usedKeysPerVersion = new Dictionary<Guid, HashSet<string>>();
@@ -260,6 +256,7 @@ internal static partial class NstrmParser
             var baseName = fileName[..^ext.Length];
             if (baseName.Length == 0)
             {
+                report?.Invoke(mirrorPath, "缺少文件名前缀");
                 continue;
             }
 
@@ -276,12 +273,38 @@ internal static partial class NstrmParser
 
             if (hit is null)
             {
+                report?.Invoke(mirrorPath, "无匹配视频");
                 continue;
             }
 
-            var parsed = contentReader(mirrorPath);
+            ParsedNstrmContent? parsed;
+            if (contentReader is null)
+            {
+                try
+                {
+                    var content = File.ReadAllText(mirrorPath, Encoding.UTF8);
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        report?.Invoke(mirrorPath, "空文件");
+                        continue;
+                    }
+
+                    parsed = ParseContent(content);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    report?.Invoke(mirrorPath, "读取失败 · " + ex.GetType().Name);
+                    continue;
+                }
+            }
+            else
+            {
+                parsed = contentReader(mirrorPath);
+            }
+
             if (parsed is null || string.IsNullOrWhiteSpace(parsed.Url))
             {
+                report?.Invoke(mirrorPath, "内容解析失败");
                 continue;
             }
 
@@ -333,6 +356,18 @@ internal static partial class NstrmParser
                 Headers = new Dictionary<string, string>(parsed.Headers, StringComparer.OrdinalIgnoreCase),
                 Priority = priority
             });
+
+            // Share only exact physical paths. Playback IDs remain scoped to each Jellyfin item.
+            var entry = matched[^1];
+            foreach (var owner in owners[hit.Video.Path].DistinctBy(v => v.Id))
+            {
+                if (owner.Id == hit.Video.Id) continue;
+                matched.Add(entry with
+                {
+                    OwnerVersionId = owner.Id,
+                    SourceId = CreateDeterministicGuid(owner.Id, uniqueKey, fileName)
+                });
+            }
         }
 
         return matched;
@@ -550,18 +585,5 @@ internal static partial class NstrmParser
 
         var fallbackName = !string.IsNullOrWhiteSpace(rawLabel) ? rawLabel : "镜像";
         return (fallbackName, 100);
-    }
-
-    private static ParsedNstrmContent? ReadFileContentSafe(string path)
-    {
-        try
-        {
-            var content = File.ReadAllText(path, Encoding.UTF8);
-            return ParseContent(content);
-        }
-        catch
-        {
-            return null;
-        }
     }
 }

@@ -96,3 +96,13 @@ https://example.com/115/Show.S01E01.mkv
 ```bash
 node jellyfin-plugin-multi-source/scripts/build-web.mjs --copy-to ../jellyfin-web/src/assets/plugins/multi-source-web.js
 ```
+
+### 索引诊断与失效记录维护
+
+管理页的「诊断详情」支持筛选、导出 CSV。相同路径的多个条目各有独立播放源 ID，镜像文件按路径计数。目录异常时保留上次已知镜像，单独列出受影响条目。升级旧索引后首次启动会自动重建诊断数据。
+
+以下接口仅供管理员使用。扫描和诊断操作均不会自动清理媒体库。
+
+- `GET /MultiSource/Admin/Diagnostics` 返回缺失视频、重复路径、目录失败及未索引镜像详情。
+- `POST /MultiSource/Admin/Missing/Review` 接受 1 至 100 个包含 `ItemId` 与完整 `Path` 的对象组成的数组。先核对挂载状态、原片去向、主版本和关联，遇到存储离线应先恢复存储。
+- `POST /MultiSource/Admin/Missing/Remove?backupDate=...` 使用相同数组与最近两小时内的数据库备份时间（URL 编码的 `DateCreated`）。仅在确认记录已淘汰且检查备份后使用。服务端逐项复查目录、数据库路径、依赖项、用户数据和手动引用。任一项未通过则整批拒绝。该操作通过 Jellyfin 持久化服务移除数据库记录及其版本关联，不调用媒体文件删除接口。成功后重启 Jellyfin 并执行多源全量扫描以刷新缓存。
