@@ -48,6 +48,17 @@ internal static partial class ScanLogFilter
     internal static bool IsInfoLevel(string level) =>
         level.ToUpperInvariant() is "INF" or "INFO" or "INFORMATION";
 
+    private static string UnquoteSerilogValue(string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')
+        {
+            return trimmed[1..^1].Replace("\\\"", "\"", StringComparison.Ordinal);
+        }
+
+        return trimmed;
+    }
+
     internal static TrickplayLogEvent? TryParseTrickplayLog(string level, string category, string message)
     {
         if (!IsTrickplayCategory(category) || !IsInfoLevel(level) || string.IsNullOrWhiteSpace(message))
@@ -61,7 +72,7 @@ internal static partial class ScanLogFilter
         if (started.Success)
         {
             var width = int.TryParse(started.Groups["width"].Value, out var w) ? w : (int?)null;
-            var path = started.Groups["path"].Value.Trim();
+            var path = UnquoteSerilogValue(started.Groups["path"].Value);
             Guid? itemId = Guid.TryParse(started.Groups["id"].Value, out var parsedId) ? parsedId : null;
             var detail = width.HasValue ? $"开始生成预览图（{width.Value}px）" : "开始生成预览图";
             return new TrickplayLogEvent("trickplay_started", width, path, itemId, null, detail);
@@ -70,7 +81,7 @@ internal static partial class ScanLogFilter
         var completed = TrickplayCompletedRegex().Match(trimmed);
         if (completed.Success)
         {
-            var path = completed.Groups["path"].Value.Trim();
+            var path = UnquoteSerilogValue(completed.Groups["path"].Value);
             return new TrickplayLogEvent("trickplay_completed", null, path, null, null, "预览图生成完成");
         }
 
@@ -80,7 +91,7 @@ internal static partial class ScanLogFilter
             var width = int.TryParse(discovered.Groups["width"].Value, out var w) ? w : (int?)null;
             var count = discovered.Groups["count"].Value;
             var interval = discovered.Groups["interval"].Value;
-            var path = discovered.Groups["path"].Value.Trim();
+            var path = UnquoteSerilogValue(discovered.Groups["path"].Value);
             var widthText = width.HasValue ? $"{width.Value}px，" : string.Empty;
             var detail = $"发现已有预览图（{widthText}{count} 张，间隔 {interval}ms）";
             return new TrickplayLogEvent("trickplay_info", width, path, null, null, detail);
@@ -89,8 +100,8 @@ internal static partial class ScanLogFilter
         var moved = TrickplayMovedRegex().Match(trimmed);
         if (moved.Success)
         {
-            var name = moved.Groups["name"].Value.Trim();
-            var location = moved.Groups["location"].Value.Trim();
+            var name = UnquoteSerilogValue(moved.Groups["name"].Value);
+            var location = UnquoteSerilogValue(moved.Groups["location"].Value);
             return new TrickplayLogEvent("trickplay_info", null, location, null, name, $"已迁移预览图至 {location}");
         }
 
@@ -98,7 +109,7 @@ internal static partial class ScanLogFilter
         if (orphan.Success)
         {
             var width = int.TryParse(orphan.Groups["width"].Value, out var w) ? w : (int?)null;
-            var path = orphan.Groups["path"].Value.Trim();
+            var path = UnquoteSerilogValue(orphan.Groups["path"].Value);
             var detail = width.HasValue ? $"移除孤立预览图记录（{width.Value}px）" : "移除孤立预览图记录";
             return new TrickplayLogEvent("trickplay_info", width, path, null, null, detail);
         }

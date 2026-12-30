@@ -262,6 +262,22 @@ static void Assert(bool condition, string message)
     var pOrphan = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Removed orphaned trickplay DB entry width=320 for /media/movies/C.mkv");
     Assert(pOrphan is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/C.mkv" } && pOrphan.Detail.Contains("320px"), "Trickplay orphan removed parse failed");
 
+    // Serilog-quoted log strings (from .log files) must unquote to match ScanLogProvider output
+    var qStart = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, $"Creating trickplay files at 320 width, for \"/media/movies/A.mkv\" [ID: {tpId}]");
+    Assert(qStart is { EventType: "trickplay_started", Width: 320, Path: "/media/movies/A.mkv" } && qStart.ItemId == tpId, "Quoted trickplay started parse failed");
+
+    var qDone = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Finished creation of trickplay files for \"/media/movies/A.mkv\"");
+    Assert(qDone is { EventType: "trickplay_completed", Path: "/media/movies/A.mkv" }, "Quoted trickplay completed parse failed");
+
+    var qOrphan = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Removed orphaned trickplay DB entry width=320 for \"/media/movies/C.mkv\"");
+    Assert(qOrphan is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/C.mkv" }, "Quoted trickplay orphan parse failed");
+
+    var qMoved = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Moved trickplay images for \"Interstellar\" to \"/media/movies/Interstellar.trickplay/320 - 10x10\"");
+    Assert(qMoved is { EventType: "trickplay_info", ItemName: "Interstellar", Path: "/media/movies/Interstellar.trickplay/320 - 10x10" } && qMoved.Detail == "已迁移预览图至 /media/movies/Interstellar.trickplay/320 - 10x10", "Quoted trickplay moved parse failed");
+
+    var qDisc = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Discovered existing trickplay 320 - 10x10 (120 thumbnails, 10000ms interval) for \"/media/movies/Say \\\"Hi\\\".mkv\"");
+    Assert(qDisc is { EventType: "trickplay_info", Path: "/media/movies/Say \"Hi\".mkv" }, "Escaped-quote trickplay discovered parse failed");
+
     // Negative cases
     Assert(ScanLogFilter.TryParseTrickplayLog("WRN", tpCat, $"Creating trickplay files at 320 width, for /media/movies/A.mkv [ID: {tpId}]") is null, "WRN should not parse as INF trickplay event");
     Assert(ScanLogFilter.TryParseTrickplayLog("INF", "MediaBrowser.Providers.Trickplay.TrickplayProvider", "Finished creation of trickplay files for /media/a.mkv") is null, "Wrong category should not parse");
@@ -278,6 +294,7 @@ static void Assert(bool condition, string message)
 
     Assert(store.RecordTrickplayLog(t0, pStart!), "First trickplay start should record");
     Assert(!store.RecordTrickplayLog(t0, pStart!), "Duplicate trickplay start within window should be dropped");
+    Assert(!store.RecordTrickplayLog(t0, qStart!), "Quoted duplicate from LogFileTailer within window should be dropped");
     Assert(store.HasActiveWork, "Expected HasActiveWork=true during active trickplay");
 
     var activeSnap = store.GetSnapshot();
