@@ -217,15 +217,79 @@ void AssertEqual<T>(T expected, T actual, string message)
     AssertEqual("aaa", NstrmIndexService.ResolveDefaultMirror(mirrors, 10, IPAddress.Parse("8.8.8.8"), lanWan)?.SourceId, "LanPrimaryWanPriority picks mirror on WAN");
 }
 
-// 7. Middleware helpers (script path, HTML injection, virtual item rewrite, PlaybackInfo rewrite)
+// 7. Middleware helpers (script path, HTML injection, virtual item rewrite, PlaybackInfo rewrite, web asset override)
 {
     Assert(MultiSourceMiddleware.IsScriptPath("/web/multi-source-web.js"), "Script path /web/multi-source-web.js");
     Assert(MultiSourceMiddleware.IsScriptPath("/jellyfin/MultiSource/web.js"), "Script path with baseUrl");
+    Assert(!MultiSourceMiddleware.IsScriptPath("/web/assets/plugins/multi-source-web.js"), "Static asset path must not be intercepted");
+    Assert(!MultiSourceMiddleware.IsScriptPath("/jellyfin/web/assets/plugins/multi-source-web.js"), "Static asset path with baseUrl must not be intercepted");
 
     var html = "<html><head><title>Jellyfin</title></head><body></body></html>";
     var injected = MultiSourceMiddleware.InjectScriptTag(html, "0.1.0.0");
     Assert(injected.Contains("<script defer src=\"multi-source-web.js?v=0.1.0.0\"></script></head>", StringComparison.Ordinal), "HTML script injected before </head>");
     AssertEqual(injected, MultiSourceMiddleware.InjectScriptTag(injected, "0.1.0.0"), "HTML script not double-injected");
+
+    var injectedOverride = MultiSourceMiddleware.InjectScriptTag(html, "0.1.0.3", "/web/assets/plugins/multi-source-web.js");
+    Assert(injectedOverride.Contains("<script defer src=\"/web/assets/plugins/multi-source-web.js\"></script></head>", StringComparison.Ordinal), "HTML override URL injected");
+
+    AssertEqual(new Version(0, 1, 0, 3), MultiSourceMiddleware.ParseScriptVersion("/*! @multi-source-web-version: 0.1.0.3 */\n(() => {})();"), "ParseScriptVersion header");
+    AssertEqual(new Version(0, 1, 0, 4), MultiSourceMiddleware.ParseScriptVersion("(()=>{window.__saltedDCatMultiSourceWebVersion=\"0.1.0.4\"})()"), "ParseScriptVersion minified global");
+    Assert(MultiSourceMiddleware.ParseScriptVersion("console.log('no version')") is null, "ParseScriptVersion missing header");
+    Assert(MultiSourceMiddleware.CompareVersions(new Version(0, 1, 0, 3), new Version(0, 1, 0)) > 0, "CompareVersions newer revision");
+    Assert(MultiSourceMiddleware.CompareVersions(new Version(0, 1, 0, 0), new Version(0, 1, 0)) == 0, "CompareVersions normalized zero revision");
+    Assert(MultiSourceMiddleware.CompareVersions(new Version(0, 1, 0, 2), new Version(0, 1, 0, 3)) < 0, "CompareVersions older revision");
+
+    Assert(MultiSourceMiddleware.IsExternalScriptUrl("/web/assets/plugins/multi-source-web.js"), "Leading slash URL detected");
+    Assert(MultiSourceMiddleware.IsExternalScriptUrl("https://cdn.example.com/ms.js"), "HTTPS URL detected");
+    Assert(!MultiSourceMiddleware.IsExternalScriptUrl("assets/plugins/multi-source-web.js"), "Relative path not external URL");
+
+    var tempWebDir = Path.Combine(Path.GetTempPath(), $"ms-web-test-{Guid.NewGuid():N}");
+    try
+    {
+        var pluginAssetDir = Path.Combine(tempWebDir, "assets", "plugins");
+        Directory.CreateDirectory(pluginAssetDir);
+        var webAssetPath = Path.Combine(pluginAssetDir, "multi-source-web.js");
+        var customOverridePath = Path.Combine(tempWebDir, "custom-override.js");
+        var embedded = Encoding.UTF8.GetBytes("/*! @multi-source-web-version: 0.1.0.3 */\n//embedded");
+        File.WriteAllText(customOverridePath, "/*! @multi-source-web-version: 9.9.9.9 */\n//override");
+
+        // Auto with newer web asset
+        File.WriteAllText(webAssetPath, "/*! @multi-source-web-version: 0.1.0.4 */\n//web-newer");
+        var rNewer = MultiSourceMiddleware.ResolveWebScript(tempWebDir, new Configuration { WebAssetMode = WebAssetMode.Auto }, embedded, "0.1.0.3");
+        AssertEqual("web", rNewer.SourceKind, "Auto picks newer web asset");
+        Assert(Encoding.UTF8.GetString(rNewer.Bytes).Contains("web-newer", StringComparison.Ordinal), "Auto newer web bytes");
+
+        // Auto with same web asset -> embedded
+        File.WriteAllText(webAssetPath, "/*! @multi-source-web-version: 0.1.0.3 */\n//web-same");
+        var rSame = MultiSourceMiddleware.ResolveWebScript(tempWebDir, new Configuration { WebAssetMode = WebAssetMode.Auto }, embedded, "0.1.0.3");
+        AssertEqual("embedded", rSame.SourceKind, "Auto keeps embedded when web version is equal");
+
+        // Auto with older web asset -> embedded
+        File.WriteAllText(webAssetPath, "/*! @multi-source-web-version: 0.1.0.2 */\n//web-older");
+        var rOlder = MultiSourceMiddleware.ResolveWebScript(tempWebDir, new Configuration { WebAssetMode = WebAssetMode.Auto }, embedded, "0.1.0.3");
+        AssertEqual("embedded", rOlder.SourceKind, "Auto keeps embedded when web version is older");
+
+        // PreferWeb picks older web asset
+        var rPrefer = MultiSourceMiddleware.ResolveWebScript(tempWebDir, new Configuration { WebAssetMode = WebAssetMode.PreferWeb }, embedded, "0.1.0.3");
+        AssertEqual("web", rPrefer.SourceKind, "PreferWeb picks web asset even when older");
+
+        // EmbeddedOnly ignores newer web asset
+        File.WriteAllText(webAssetPath, "/*! @multi-source-web-version: 0.2.0.0 */\n//web-much-newer");
+        var rEmbOnly = MultiSourceMiddleware.ResolveWebScript(tempWebDir, new Configuration { WebAssetMode = WebAssetMode.EmbeddedOnly }, embedded, "0.1.0.3");
+        AssertEqual("embedded", rEmbOnly.SourceKind, "EmbeddedOnly ignores web asset");
+
+        // Explicit local file override wins even when EmbeddedOnly
+        var rOverride = MultiSourceMiddleware.ResolveWebScript(tempWebDir, new Configuration { WebAssetMode = WebAssetMode.EmbeddedOnly, WebAssetOverridePath = customOverridePath }, embedded, "0.1.0.3");
+        AssertEqual("override", rOverride.SourceKind, "Local file override takes precedence");
+        Assert(Encoding.UTF8.GetString(rOverride.Bytes).Contains("override", StringComparison.Ordinal), "Override file bytes returned");
+    }
+    finally
+    {
+        if (Directory.Exists(tempWebDir))
+        {
+            Directory.Delete(tempWebDir, recursive: true);
+        }
+    }
 }
 
 if (failures > 0)

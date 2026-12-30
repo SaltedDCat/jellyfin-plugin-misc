@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using MediaBrowser.Common.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -23,12 +24,21 @@ internal sealed class MultiSourceStartupFilter : IStartupFilter
     }
 }
 
+internal sealed record ResolvedWebScript(
+    byte[] Bytes,
+    string VersionTag,
+    string ETag,
+    string SourceKind,
+    bool NoCache);
+
 internal sealed partial class MultiSourceMiddleware(
     RequestDelegate next,
     NstrmIndexService index,
+    IApplicationPaths appPaths,
     ILogger<MultiSourceMiddleware> logger)
 {
     private const string ScriptFileName = "multi-source-web.js";
+    private const string WebAssetRelativePath = "assets/plugins/multi-source-web.js";
     private const string QuerySourceId = "_msId";
     private const string QuerySourceKey = "_msKey";
     private const string HeaderSourceId = "X-MultiSource-Id";
@@ -37,11 +47,12 @@ internal sealed partial class MultiSourceMiddleware(
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly Lazy<byte[]> EmbeddedScriptBytes = new(LoadEmbeddedScript);
     private static readonly string ScriptVersion = typeof(MultiSourceMiddleware).Assembly.GetName().Version?.ToString() ?? "0.1.0.0";
-    private static readonly string ScriptETag = $"\"ms-js-{ScriptVersion}\"";
-    private static readonly string IndexETagSuffix = $"-ms{ScriptVersion}";
 
     [GeneratedRegex(@"^(.*/)?web(?:/|/(?:index\.html))?$", RegexOptions.IgnoreCase)]
     private static partial Regex WebIndexPathRegex();
+
+    [GeneratedRegex(@"(?:@multi-source-web-version:\s*|__saltedDCatMultiSourceWebVersion\s*=\s*[""'])([0-9]+(?:\.[0-9]+){1,3})", RegexOptions.IgnoreCase)]
+    private static partial Regex ScriptVersionHeaderRegex();
 
     [GeneratedRegex(@"^(.*/)?(?:Users/[^/]+/)?Items/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})$", RegexOptions.IgnoreCase)]
     private static partial Regex ItemGetPathRegex();
@@ -53,13 +64,13 @@ internal sealed partial class MultiSourceMiddleware(
     {
         var path = context.Request.Path.Value ?? "";
         var method = context.Request.Method;
+        var config = Plugin.Settings;
 
         if (HttpMethods.IsGet(method) && IsScriptPath(path))
         {
-            return ServeScriptAsync(context);
+            return ServeScriptAsync(context, config);
         }
 
-        var config = Plugin.Settings;
         if (!config.Enabled)
         {
             return next(context);
@@ -67,7 +78,7 @@ internal sealed partial class MultiSourceMiddleware(
 
         if (config.EnableWebUi && HttpMethods.IsGet(method) && WebIndexPathRegex().IsMatch(path))
         {
-            return InjectWebScriptAsync(context);
+            return InjectWebScriptAsync(context, config);
         }
 
         if (HttpMethods.IsGet(method) && TryRewriteVirtualItemGet(context, path, index))
@@ -84,8 +95,201 @@ internal sealed partial class MultiSourceMiddleware(
     }
 
     internal static bool IsScriptPath(string path)
-        => path.EndsWith("/" + ScriptFileName, StringComparison.OrdinalIgnoreCase)
+    {
+        if (path.Contains("/assets/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return path.EndsWith("/" + ScriptFileName, StringComparison.OrdinalIgnoreCase)
             || path.EndsWith("/MultiSource/web.js", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static Version? ParseScriptVersion(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var match = ScriptVersionHeaderRegex().Match(text);
+        if (match.Success && Version.TryParse(match.Groups[1].Value, out var parsed))
+        {
+            return parsed;
+        }
+
+        return null;
+    }
+
+    internal static int CompareVersions(Version? a, Version? b)
+    {
+        if (a is null && b is null)
+        {
+            return 0;
+        }
+
+        if (a is null)
+        {
+            return -1;
+        }
+
+        if (b is null)
+        {
+            return 1;
+        }
+
+        var cmp = a.Major.CompareTo(b.Major);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        cmp = a.Minor.CompareTo(b.Minor);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        cmp = Math.Max(0, a.Build).CompareTo(Math.Max(0, b.Build));
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        return Math.Max(0, a.Revision).CompareTo(Math.Max(0, b.Revision));
+    }
+
+    internal static bool IsExternalScriptUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith('/');
+    }
+
+    private static Version? GetScriptHeaderVersion(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            return null;
+        }
+
+        var len = Math.Min(bytes.Length, 512);
+        var header = Encoding.UTF8.GetString(bytes, 0, len);
+        return ParseScriptVersion(header);
+    }
+
+    internal static ResolvedWebScript ResolveWebScript(
+        string? webPath,
+        Configuration config,
+        byte[] embeddedBytes,
+        string embeddedVersionFallback,
+        ILogger? logger = null)
+    {
+        var embeddedVersion = GetScriptHeaderVersion(embeddedBytes);
+        if (embeddedVersion is null && Version.TryParse(embeddedVersionFallback, out var parsedFallback))
+        {
+            embeddedVersion = parsedFallback;
+        }
+
+        var overridePath = config.WebAssetOverridePath?.Trim();
+        if (!string.IsNullOrWhiteSpace(overridePath))
+        {
+            string? overrideCandidate = null;
+            if (Path.IsPathRooted(overridePath) && File.Exists(overridePath))
+            {
+                overrideCandidate = overridePath;
+            }
+            else if (!IsExternalScriptUrl(overridePath))
+            {
+                var combined = !string.IsNullOrWhiteSpace(webPath)
+                    ? Path.Combine(webPath, overridePath)
+                    : overridePath;
+                if (File.Exists(combined))
+                {
+                    overrideCandidate = combined;
+                }
+            }
+
+            if (overrideCandidate is not null)
+            {
+                try
+                {
+                    var bytes = File.ReadAllBytes(overrideCandidate);
+                    var ver = GetScriptHeaderVersion(bytes)?.ToString() ?? "override";
+                    var ticks = File.GetLastWriteTimeUtc(overrideCandidate).Ticks;
+                    return new ResolvedWebScript(
+                        bytes,
+                        $"{ver}-override-{ticks}",
+                        $"\"ms-js-override-{ticks}\"",
+                        "override",
+                        NoCache: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger?.LogDebug(ex, "MultiSource 无法读取 Override 脚本: {Path}", overrideCandidate);
+                }
+            }
+        }
+
+        if (config.WebAssetMode != WebAssetMode.EmbeddedOnly && !string.IsNullOrWhiteSpace(webPath))
+        {
+            string[] candidates =
+            [
+                Path.Combine(webPath, WebAssetRelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                Path.Combine(webPath, ScriptFileName)
+            ];
+
+            foreach (var candidate in candidates)
+            {
+                if (!File.Exists(candidate))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var bytes = File.ReadAllBytes(candidate);
+                    var webVer = GetScriptHeaderVersion(bytes);
+                    var useWeb = config.WebAssetMode == WebAssetMode.PreferWeb
+                        || (config.WebAssetMode == WebAssetMode.Auto
+                            && webVer is not null
+                            && CompareVersions(webVer, embeddedVersion) > 0);
+
+                    if (useWeb)
+                    {
+                        var verStr = webVer?.ToString() ?? embeddedVersionFallback;
+                        var ticks = File.GetLastWriteTimeUtc(candidate).Ticks;
+                        return new ResolvedWebScript(
+                            bytes,
+                            $"{verStr}-web",
+                            $"\"ms-js-web-{verStr}-{ticks}\"",
+                            "web",
+                            NoCache: true);
+                    }
+
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger?.LogDebug(ex, "MultiSource 无法读取 Web 目录脚本: {Path}", candidate);
+                }
+            }
+        }
+
+        var versionTag = embeddedVersion?.ToString() ?? embeddedVersionFallback;
+        return new ResolvedWebScript(
+            embeddedBytes,
+            versionTag,
+            $"\"ms-js-{versionTag}\"",
+            "embedded",
+            NoCache: false);
+    }
 
     internal static bool TryRewriteVirtualItemGet(HttpContext context, string path, NstrmIndexService indexService)
     {
@@ -107,26 +311,45 @@ internal sealed partial class MultiSourceMiddleware(
         return true;
     }
 
-    private static Task ServeScriptAsync(HttpContext context)
+    private Task ServeScriptAsync(HttpContext context, Configuration config)
     {
-        context.Response.Headers.CacheControl = "public, max-age=3600";
-        context.Response.Headers.ETag = ScriptETag;
+        var resolved = ResolveWebScript(appPaths.WebPath, config, EmbeddedScriptBytes.Value, ScriptVersion, logger);
+        context.Response.Headers["X-MultiSource-Web-Source"] = resolved.SourceKind;
+        context.Response.Headers["X-MultiSource-Web-Version"] = resolved.VersionTag;
+        context.Response.Headers.CacheControl = resolved.NoCache ? "no-cache" : "public, max-age=3600";
+        context.Response.Headers.ETag = resolved.ETag;
 
-        if (context.Request.Headers.IfNoneMatch.Any(v => string.Equals(v?.Trim(), ScriptETag, StringComparison.Ordinal)))
+        if (context.Request.Headers.IfNoneMatch.Any(v => string.Equals(v?.Trim(), resolved.ETag, StringComparison.Ordinal)))
         {
             context.Response.StatusCode = StatusCodes.Status304NotModified;
             return Task.CompletedTask;
         }
 
-        var bytes = EmbeddedScriptBytes.Value;
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/javascript; charset=utf-8";
-        context.Response.ContentLength = bytes.Length;
-        return context.Response.Body.WriteAsync(bytes, context.RequestAborted).AsTask();
+        context.Response.ContentLength = resolved.Bytes.Length;
+        return context.Response.Body.WriteAsync(resolved.Bytes, context.RequestAborted).AsTask();
     }
 
-    private async Task InjectWebScriptAsync(HttpContext context)
+    private async Task InjectWebScriptAsync(HttpContext context, Configuration config)
     {
+        var overridePath = config.WebAssetOverridePath?.Trim();
+        var useExternalUrl = IsExternalScriptUrl(overridePath) && !File.Exists(overridePath!);
+        string? overrideUrl = useExternalUrl ? overridePath : null;
+        string versionTag;
+        string etagSuffix;
+        if (useExternalUrl)
+        {
+            versionTag = ScriptVersion;
+            etagSuffix = $"-ms-ovr-{StringComparer.Ordinal.GetHashCode(overridePath!):x}";
+        }
+        else
+        {
+            var resolved = ResolveWebScript(appPaths.WebPath, config, EmbeddedScriptBytes.Value, ScriptVersion, logger);
+            versionTag = resolved.VersionTag;
+            etagSuffix = $"-ms{resolved.VersionTag}";
+        }
+
         var originalAcceptEncoding = context.Request.Headers.AcceptEncoding;
         var originalIfNoneMatch = context.Request.Headers.IfNoneMatch;
 
@@ -135,7 +358,7 @@ internal sealed partial class MultiSourceMiddleware(
 
         if (!string.IsNullOrEmpty(originalIfNoneMatch))
         {
-            var stripped = originalIfNoneMatch.ToString().Replace(IndexETagSuffix, "", StringComparison.Ordinal);
+            var stripped = originalIfNoneMatch.ToString().Replace(etagSuffix, "", StringComparison.Ordinal);
             context.Request.Headers.IfNoneMatch = stripped;
         }
 
@@ -161,11 +384,11 @@ internal sealed partial class MultiSourceMiddleware(
         if (context.Response.Headers.ETag.Count > 0)
         {
             var rawEtag = context.Response.Headers.ETag.ToString();
-            if (!rawEtag.Contains(IndexETagSuffix, StringComparison.Ordinal))
+            if (!rawEtag.Contains(etagSuffix, StringComparison.Ordinal))
             {
                 var updatedEtag = rawEtag.EndsWith('"')
-                    ? rawEtag[..^1] + IndexETagSuffix + "\""
-                    : rawEtag + IndexETagSuffix;
+                    ? rawEtag[..^1] + etagSuffix + "\""
+                    : rawEtag + etagSuffix;
                 context.Response.Headers.ETag = updatedEtag;
             }
         }
@@ -179,21 +402,24 @@ internal sealed partial class MultiSourceMiddleware(
 
         buffer.Position = 0;
         var html = Utf8NoBom.GetString(buffer.ToArray());
-        var injected = InjectScriptTag(html, ScriptVersion);
+        var injected = InjectScriptTag(html, versionTag, overrideUrl);
         var outputBytes = Utf8NoBom.GetBytes(injected);
 
         context.Response.ContentLength = outputBytes.Length;
         await originalBody.WriteAsync(outputBytes, context.RequestAborted).ConfigureAwait(false);
     }
 
-    internal static string InjectScriptTag(string html, string version)
+    internal static string InjectScriptTag(string html, string version, string? overrideUrl = null)
     {
         if (html.Contains(ScriptFileName, StringComparison.OrdinalIgnoreCase))
         {
             return html;
         }
 
-        var tag = $"<script defer src=\"{ScriptFileName}?v={Uri.EscapeDataString(version)}\"></script>";
+        var src = !string.IsNullOrWhiteSpace(overrideUrl)
+            ? overrideUrl.Trim()
+            : $"{ScriptFileName}?v={Uri.EscapeDataString(version)}";
+        var tag = $"<script defer src=\"{WebUtility.HtmlEncode(src)}\"></script>";
         var headClose = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
         return headClose >= 0 ? html.Insert(headClose, tag) : html + tag;
     }

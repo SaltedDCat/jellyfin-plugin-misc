@@ -19,6 +19,13 @@ public enum DefaultSourceMode
     LanPrimaryWanPriority = 2
 }
 
+public enum WebAssetMode
+{
+    Auto = 0,
+    PreferWeb = 1,
+    EmbeddedOnly = 2
+}
+
 public sealed class SourceLabelRule
 {
     public string Key { get; set; } = "";
@@ -31,6 +38,8 @@ public sealed class Configuration : BasePluginConfiguration
     public bool Enabled { get; set; } = true;
     public bool EnableWebUi { get; set; } = true;
     public bool RememberWebSelection { get; set; } = true;
+    public WebAssetMode WebAssetMode { get; set; } = WebAssetMode.Auto;
+    public string WebAssetOverridePath { get; set; } = "";
     public string Extensions { get; set; } = ".nstrm";
     public string PrimaryLocalLabel { get; set; } = "本地";
     public string PrimaryStrmLabel { get; set; } = "主源";

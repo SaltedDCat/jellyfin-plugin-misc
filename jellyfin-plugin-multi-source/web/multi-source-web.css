@@ -1,0 +1,25 @@
+.msOsdSourceSection {
+    border-top: 1px solid var(--md-sys-color-outline-variant, #41464e);
+    margin-top: 8px;
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex-shrink: 0;
+}
+
+.msOsdSourceSection .msOsdSourceHeading {
+    display: flex !important;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    margin: 0 0 8px;
+    padding: 0 8px;
+    font-size: 1em;
+    font-weight: 500;
+}
+
+.msOsdSourceSection .msOsdSourceList {
+    max-height: 160px;
+    overflow-y: auto;
+}

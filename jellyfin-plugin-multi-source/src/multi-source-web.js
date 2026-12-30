@@ -1,8 +1,10 @@
+/*! @multi-source-web-version: 0.1.0.3 */
 (() => {
     'use strict';
 
     if (window.__saltedDCatMultiSourceLoaded) return;
     window.__saltedDCatMultiSourceLoaded = true;
+    window.__saltedDCatMultiSourceWebVersion = "0.1.0.3";
 
     const STORAGE_KEY = 'salteddcat.multisource.preferredKey';
     const CACHE_TTL_MS = 10000;
@@ -11,6 +13,8 @@
     const TICKS_PER_SECOND = 10000000;
     const TICKS_PER_MS = 10000;
     const OSD_STYLE_ID = 'ms-osd-styles';
+    const WEB_ASSET_VERSION = "0.1.0.3";
+    const OSD_STYLES = ".msOsdSourceSection{border-top:1px solid var(--md-sys-color-outline-variant,#41464e);margin-top:8px;padding-top:8px;display:flex;flex-direction:column;min-height:0;flex-shrink:0}.msOsdSourceSection .msOsdSourceHeading{display:flex !important;align-items:center;gap:6px;flex-shrink:0;margin:0 0 8px;padding:0 8px;font-size:1em;font-weight:500}.msOsdSourceSection .msOsdSourceList{max-height:160px;overflow-y:auto}";
 
     /** @type {Map<string, { id: string, key: string }>} */
     const selectedByVersion = new Map();
@@ -542,30 +546,8 @@
         if (document.getElementById(OSD_STYLE_ID)) return;
         const style = document.createElement('style');
         style.id = OSD_STYLE_ID;
-        style.textContent =
-            '.msOsdSourceSection{' +
-            'border-top:1px solid var(--md-sys-color-outline-variant,#41464e);' +
-            'margin-top:8px;' +
-            'padding-top:8px;' +
-            'display:flex;' +
-            'flex-direction:column;' +
-            'min-height:0;' +
-            'flex-shrink:0;' +
-            '}' +
-            '.msOsdSourceSection .msOsdSourceHeading{' +
-            'display:flex !important;' +
-            'align-items:center;' +
-            'gap:6px;' +
-            'flex-shrink:0;' +
-            'margin:0 0 8px;' +
-            'padding:0 8px;' +
-            'font-size:1em;' +
-            'font-weight:500;' +
-            '}' +
-            '.msOsdSourceSection .msOsdSourceList{' +
-            'max-height:160px;' +
-            'overflow-y:auto;' +
-            '}';
+        style.dataset.version = WEB_ASSET_VERSION;
+        style.textContent = OSD_STYLES;
         (document.head || document.documentElement).appendChild(style);
     }
 

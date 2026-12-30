@@ -82,6 +82,22 @@
                         <div class="fieldDescription checkboxFieldDescription">切换剧集或自动连播下一集时，尽量保持同一播放源（如 115 或 123）。</div>
                     </div>
 
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="msWebAssetMode">前端脚本加载策略</label>
+                        <select is="emby-select" id="msWebAssetMode">
+                            <option value="0">自动比较版本（前端资源更新时优先加载前端）</option>
+                            <option value="1">优先加载前端目录资源（测试 Override）</option>
+                            <option value="2">仅使用插件内置资源</option>
+                        </select>
+                        <div class="fieldDescription">插件会自动检查 Jellyfin Web 目录下的 <code>assets/plugins/multi-source-web.js</code>（或 <code>multi-source-web.js</code>）版本头。</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="msWebAssetOverridePath">前端脚本 Override 路径或 URL（可选）</label>
+                        <input is="emby-input" type="text" id="msWebAssetOverridePath" placeholder="例如 assets/plugins/multi-source-web.js 或 /web/assets/plugins/multi-source-web.js" />
+                        <div class="fieldDescription">留空按上方模式加载；可填写服务器本地文件路径、相对 Jellyfin Web 目录路径（如 <code>assets/plugins/multi-source-web.js</code>），或脚本 URL（如 <code>/web/assets/plugins/multi-source-web.js</code>）。</div>
+                    </div>
+
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="msExtensions">伴生文件后缀名</label>
                         <input is="emby-input" type="text" id="msExtensions" />
@@ -194,12 +210,20 @@
                 return '0';
             }
 
+            function mapWebAssetMode(value) {
+                if (value === 1 || value === 'PreferWeb' || value === '1') return '1';
+                if (value === 2 || value === 'EmbeddedOnly' || value === '2') return '2';
+                return '0';
+            }
+
             function loadConfig() {
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
                     page.querySelector('#msEnabled').checked = config.Enabled !== false;
                     page.querySelector('#msEnableWebUi').checked = config.EnableWebUi !== false;
                     page.querySelector('#msRememberWebSelection').checked = config.RememberWebSelection !== false;
+                    page.querySelector('#msWebAssetMode').value = mapWebAssetMode(config.WebAssetMode);
+                    page.querySelector('#msWebAssetOverridePath').value = config.WebAssetOverridePath || '';
                     page.querySelector('#msExtensions').value = config.Extensions || '.nstrm';
                     page.querySelector('#msPrimaryLocalLabel').value = config.PrimaryLocalLabel || '本地';
                     page.querySelector('#msPrimaryStrmLabel').value = config.PrimaryStrmLabel || '主源';
@@ -262,11 +286,15 @@
 
                 const modeMap = ['PrimaryOnly', 'PriorityOrder', 'LanPrimaryWanPriority'];
                 const modeIdx = parseInt(page.querySelector('#msDefaultMode').value, 10) || 0;
+                const webAssetModeMap = ['Auto', 'PreferWeb', 'EmbeddedOnly'];
+                const webAssetModeIdx = parseInt(page.querySelector('#msWebAssetMode').value, 10) || 0;
 
                 ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
                     config.Enabled = page.querySelector('#msEnabled').checked;
                     config.EnableWebUi = page.querySelector('#msEnableWebUi').checked;
                     config.RememberWebSelection = page.querySelector('#msRememberWebSelection').checked;
+                    config.WebAssetMode = webAssetModeMap[webAssetModeIdx] || 'Auto';
+                    config.WebAssetOverridePath = page.querySelector('#msWebAssetOverridePath').value.trim();
                     config.Extensions = page.querySelector('#msExtensions').value.trim() || '.nstrm';
                     config.PrimaryLocalLabel = page.querySelector('#msPrimaryLocalLabel').value.trim() || '本地';
                     config.PrimaryStrmLabel = page.querySelector('#msPrimaryStrmLabel').value.trim() || '主源';

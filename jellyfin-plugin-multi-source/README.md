@@ -70,6 +70,11 @@ https://example.com/115/Show.S01E01.mkv
 在 **控制台 → 插件 → SaltedDCat Multi Source** 中可配置：
 
 - **启用多源插件** / **Web 详情页注入独立“播放源”选择器**
+- **前端脚本加载策略（`WebAssetMode`）**：
+  - `Auto`（默认）：比较 Jellyfin Web 目录（`assets/plugins/multi-source-web.js` 或 `multi-source-web.js`）中的 `@multi-source-web-version` 与插件内置版本，若前端资源版本更新则优先加载前端资源。
+  - `PreferWeb`：始终优先加载前端目录资源（便于测试）。
+  - `EmbeddedOnly`：仅使用插件内置资源。
+- **前端脚本 Override 路径或 URL（`WebAssetOverridePath`）**：留空按上述策略加载；支持服务器本地文件路径、相对 Jellyfin Web 目录路径，或脚本 URL（如 `/web/assets/plugins/multi-source-web.js`）。
 - **记住 Web 端偏好的播放源标签**（连播下一集自动尝试沿用同一网盘源）
 - **伴生文件后缀名**（默认 `.nstrm`，多个用逗号分隔）
 - **本地主源 / STRM 主源显示名称**
@@ -77,3 +82,11 @@ https://example.com/115/Show.S01E01.mkv
 - **主源无媒体流信息时允许探测镜像源**（默认关闭）
 - **源标签与优先级规则**（如 `local`、`115`、`123`）
 - 手动触发 **立即扫描镜像文件**（同时也提供每日 04:00 定时任务 `扫描多源镜像文件 (NSTRM)`）
+
+## 前端单文件构建
+
+前端源码位于 `web/multi-source-web.js` 与 `web/multi-source-web.css`。运行以下脚本可将 JS 与 CSS 合并为带版本头的单个 JS 文件：
+
+```bash
+node jellyfin-plugin-multi-source/scripts/build-web.mjs --copy-to ../jellyfin-web/src/assets/plugins/multi-source-web.js
+```
