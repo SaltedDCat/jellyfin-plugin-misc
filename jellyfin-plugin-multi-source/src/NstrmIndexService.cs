@@ -1,4 +1,5 @@
-using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.Threading.Channels;
 using System.Net;
 using System.Text.Json;
 using Jellyfin.Data.Enums;
@@ -13,23 +14,61 @@ namespace Jellyfin.Plugin.MultiSource;
 
 public sealed class NstrmIndexService
 {
-    private static readonly TimeSpan DirCheckCooldown = TimeSpan.FromSeconds(2);
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private sealed record Snapshot(
+        ImmutableDictionary<string, DirectoryIndex> Directories,
+        ImmutableDictionary<Guid, string> Paths,
+        ImmutableDictionary<Guid, IReadOnlyList<MirrorSourceEntry>> Versions,
+        ImmutableDictionary<string, MirrorSourceEntry> Sources)
     {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
+        public static Snapshot Empty { get; } = new(
+            ImmutableDictionary<string, DirectoryIndex>.Empty,
+            ImmutableDictionary<Guid, string>.Empty,
+            ImmutableDictionary<Guid, IReadOnlyList<MirrorSourceEntry>>.Empty,
+            ImmutableDictionary.Create<string, MirrorSourceEntry>(StringComparer.OrdinalIgnoreCase));
 
+        public Snapshot Apply(Dictionary<string, DirectoryIndex?> changes)
+        {
+            var dirs = Directories.ToBuilder();
+            var paths = Paths.ToBuilder();
+            var versions = Versions.ToBuilder();
+            var sources = Sources.ToBuilder();
+            // Remove all old owners first, including both sides of moves.
+            foreach (var dir in changes.Keys)
+            {
+                if (!dirs.TryGetValue(dir, out var old)) continue;
+                dirs.Remove(dir);
+                foreach (var video in old.Videos) paths.Remove(video.Id);
+                foreach (var entry in old.Mirrors)
+                {
+                    versions.Remove(entry.OwnerVersionId);
+                    sources.Remove(entry.SourceId);
+                }
+            }
+
+            foreach (var (dir, row) in changes)
+            {
+                if (row is null) continue;
+                dirs[dir] = row;
+                foreach (var video in row.Videos) paths[video.Id] = video.Path;
+                foreach (var group in row.Mirrors.GroupBy(e => e.OwnerVersionId))
+                {
+                    versions[group.Key] = group.OrderBy(e => e.Priority)
+                        .ThenBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase).ToArray();
+                    foreach (var entry in group) sources[entry.SourceId] = entry;
+                }
+            }
+
+            return new(dirs.ToImmutable(), paths.ToImmutable(), versions.ToImmutable(), sources.ToImmutable());
+        }
+    }
+
+    private volatile Snapshot _snapshot = Snapshot.Empty;
+    private readonly NstrmIndexStore _store;
     private readonly ILibraryManager _library;
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<NstrmIndexService> _logger;
     private readonly string _cacheFilePath;
     private readonly SemaphoreSlim _scanLock = new(1, 1);
-
-    private readonly ConcurrentDictionary<Guid, IReadOnlyList<MirrorSourceEntry>> _byVersionId = new();
-    private readonly ConcurrentDictionary<string, MirrorSourceEntry> _bySourceId = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, DateTime> _dirMtimes = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, DateTime> _dirLastCheckedUtc = new(StringComparer.Ordinal);
 
     private volatile bool _isScanning;
     private DateTime? _lastScanUtc;
@@ -40,53 +79,55 @@ public sealed class NstrmIndexService
         IApplicationPaths applicationPaths,
         IServiceProvider serviceProvider,
         ILogger<NstrmIndexService> logger)
+        : this(library, applicationPaths.DataPath, serviceProvider, logger)
+    {
+    }
+
+    internal NstrmIndexService(ILibraryManager library, string dataPath, IServiceProvider serviceProvider,
+        ILogger<NstrmIndexService> logger)
     {
         _library = library;
         _serviceProvider = serviceProvider;
         _logger = logger;
-        _cacheFilePath = Path.Combine(applicationPaths.DataPath, "multi-source", "index.json");
+        _store = new(dataPath);
+        _cacheFilePath = Path.Combine(dataPath, "multi-source", "index.json");
     }
 
-    public async Task LoadFromDiskAsync(CancellationToken cancellationToken = default)
+    internal bool Load()
     {
-        if (!File.Exists(_cacheFilePath))
+        var (rows, lastScan) = _store.Load();
+        _lastScanUtc = lastScan;
+        if (lastScan is null && File.Exists(_cacheFilePath))
         {
-            return;
-        }
-
-        try
-        {
-            await using var stream = File.OpenRead(_cacheFilePath);
-            var state = await JsonSerializer.DeserializeAsync<PersistedIndexState>(stream, JsonOptions, cancellationToken)
-                .ConfigureAwait(false);
-            if (state is null)
+            // Serve legacy mirrors while the first complete inventory is built.
+            try
             {
-                return;
-            }
-
-            _byVersionId.Clear();
-            _bySourceId.Clear();
-
-            foreach (var group in state.Entries.GroupBy(e => e.OwnerVersionId))
-            {
-                var ordered = group.OrderBy(e => e.Priority).ThenBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
-                _byVersionId[group.Key] = ordered;
-                foreach (var entry in ordered)
+                using var stream = File.OpenRead(_cacheFilePath);
+                var legacy = JsonSerializer.Deserialize<PersistedIndexState>(stream);
+                if (legacy is not null)
                 {
-                    if (!string.IsNullOrEmpty(entry.SourceId))
+                    foreach (var group in legacy.Entries.GroupBy(e => GetDirectorySafe(e.FilePath)))
                     {
-                        _bySourceId[entry.SourceId] = entry;
+                        if (!string.IsNullOrEmpty(group.Key))
+                            rows.TryAdd(group.Key, new(default, default, [], group.ToList()));
                     }
                 }
             }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "MultiSource 无法加载旧版缓存");
+            }
+        }
 
-            _lastScanUtc = state.LastScanUtc;
-            _logger.LogInformation("MultiSource 已从缓存加载 {Count} 条镜像源记录", _bySourceId.Count);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "MultiSource 加载索引缓存失败，将在下次扫描时重建: {Path}", _cacheFilePath);
-        }
+        _snapshot = Snapshot.Empty.Apply(rows.ToDictionary(p => p.Key, p => (DirectoryIndex?)p.Value));
+        return lastScan is null;
+    }
+
+    private void Publish(Dictionary<string, DirectoryIndex?> changes, DateTime? fullScan, CancellationToken token)
+    {
+        var next = (fullScan.HasValue ? Snapshot.Empty : _snapshot).Apply(changes);
+        _store.Save(changes, fullScan, token);
+        _snapshot = next;
     }
 
     public async Task<ScanSummaryDto> ScanAllAsync(IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -155,34 +196,21 @@ public sealed class NstrmIndexService
                 progress?.Report(50d * offset / Math.Max(offset, total));
             }
 
-            var newByVersion = new Dictionary<Guid, IReadOnlyList<MirrorSourceEntry>>();
-            var newBySource = new Dictionary<string, MirrorSourceEntry>(StringComparer.OrdinalIgnoreCase);
-            var newDirMtimes = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+            var changes = new Dictionary<string, DirectoryIndex?>(StringComparer.Ordinal);
             var errors = 0;
             var dirsProcessed = 0;
             var totalDirs = Math.Max(1, videosByDir.Count);
-            var nowUtc = DateTime.UtcNow;
-
             foreach (var (dir, videos) in videosByDir)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var entries = ScanDirectory(dir, videos, extensions, config, out var mtimeUtc);
-                    newDirMtimes[dir] = mtimeUtc;
-                    foreach (var group in entries.GroupBy(e => e.OwnerVersionId))
-                    {
-                        var ordered = group.OrderBy(e => e.Priority).ThenBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
-                        newByVersion[group.Key] = ordered;
-                        foreach (var entry in ordered)
-                        {
-                            newBySource[entry.SourceId] = entry;
-                        }
-                    }
+                    changes[dir] = ScanDirectory(dir, videos, extensions, config);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     errors++;
+                    changes[dir] = RetainKnownMirrors(dir, videos);
                     _logger.LogWarning(ex, "MultiSource 扫描目录失败: {Directory}", dir);
                 }
 
@@ -190,38 +218,19 @@ public sealed class NstrmIndexService
                 progress?.Report(50d + (50d * dirsProcessed / totalDirs));
             }
 
-            _byVersionId.Clear();
-            foreach (var (k, v) in newByVersion)
-            {
-                _byVersionId[k] = v;
-            }
-
-            _bySourceId.Clear();
-            foreach (var (k, v) in newBySource)
-            {
-                _bySourceId[k] = v;
-            }
-
-            _dirMtimes.Clear();
-            _dirLastCheckedUtc.Clear();
-            foreach (var (k, v) in newDirMtimes)
-            {
-                _dirMtimes[k] = v;
-                _dirLastCheckedUtc[k] = nowUtc;
-            }
-
+            var nowUtc = DateTime.UtcNow;
+            Publish(changes, nowUtc, cancellationToken);
             var summary = new ScanSummaryDto
             {
                 DirectoriesScanned = dirsProcessed,
                 VideosIndexed = videoCount,
-                MirrorsIndexed = newBySource.Count,
+                MirrorsIndexed = _snapshot.Sources.Count,
                 Errors = errors,
                 CompletedAtUtc = nowUtc
             };
             _lastScanUtc = nowUtc;
             _lastScanSummary = summary;
 
-            await SaveToDiskAsync(newBySource.Values.ToList(), nowUtc, cancellationToken).ConfigureAwait(false);
             progress?.Report(100);
             return summary;
         }
@@ -232,155 +241,97 @@ public sealed class NstrmIndexService
         }
     }
 
-    public void RefreshDirectoryIfStale(BaseItem item, Configuration config)
+    private DirectoryIndex RetainKnownMirrors(string dir, List<VideoFileDescriptor> videos)
     {
-        if (string.IsNullOrWhiteSpace(item.Path))
-        {
-            return;
-        }
-
-        var dir = GetDirectorySafe(item.Path);
-        if (string.IsNullOrEmpty(dir))
-        {
-            return;
-        }
-
-        var nowUtc = DateTime.UtcNow;
-        if (_dirLastCheckedUtc.TryGetValue(dir, out var lastChecked) && nowUtc - lastChecked < DirCheckCooldown)
-        {
-            return;
-        }
-
-        _dirLastCheckedUtc[dir] = nowUtc;
-        DateTime currentMtime;
-        try
-        {
-            if (!Directory.Exists(dir))
-            {
-                return;
-            }
-
-            currentMtime = Directory.GetLastWriteTimeUtc(dir);
-        }
-        catch
-        {
-            return;
-        }
-
-        if (_dirMtimes.TryGetValue(dir, out var knownMtime) && currentMtime == knownMtime)
-        {
-            return;
-        }
-
-        RefreshDirectory(dir, config);
+        var ids = videos.Select(v => v.Id).ToHashSet();
+        return _snapshot.Directories.TryGetValue(dir, out var old)
+            ? old with { Videos = videos, Mirrors = old.Mirrors.Where(m => ids.Contains(m.OwnerVersionId)).ToArray() }
+            : new(default, default, videos, []);
     }
 
-    public void RefreshDirectoryForItem(BaseItem item)
+    internal async Task UpdateAsync(IReadOnlyDictionary<Guid, VideoFileDescriptor?> updates, CancellationToken token,
+        IProgress<double>? postScanProgress = null)
     {
-        if (string.IsNullOrWhiteSpace(item.Path))
-        {
-            return;
-        }
-
-        var dir = GetDirectorySafe(item.Path);
-        if (string.IsNullOrEmpty(dir))
-        {
-            return;
-        }
-
-        RefreshDirectory(dir, Plugin.Settings);
-    }
-
-    private void RefreshDirectory(string dir, Configuration config)
-    {
+        await _scanLock.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (!Directory.Exists(dir))
-            {
-                return;
-            }
-
+            var config = Plugin.Settings;
             var extensions = NstrmParser.ParseExtensions(config.Extensions);
-            var videos = CollectVideosInDirectory(dir);
-            var entries = ScanDirectory(dir, videos, extensions, config, out var mtimeUtc);
-            var byVersion = entries
-                .GroupBy(e => e.OwnerVersionId)
-                .ToDictionary(
-                    g => g.Key,
-                    g => (IReadOnlyList<MirrorSourceEntry>)g.OrderBy(e => e.Priority).ThenBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase).ToList());
-
-            foreach (var video in videos)
+            var affected = new Dictionary<string, List<VideoFileDescriptor>>(StringComparer.Ordinal);
+            List<VideoFileDescriptor> GetVideos(string dir)
             {
-                if (_byVersionId.TryRemove(video.Id, out var oldEntries))
+                if (!affected.TryGetValue(dir, out var videos))
                 {
-                    foreach (var old in oldEntries)
-                    {
-                        _bySourceId.TryRemove(old.SourceId, out _);
-                    }
+                    videos = _snapshot.Directories.TryGetValue(dir, out var old)
+                        ? old.Videos.Where(v => !updates.ContainsKey(v.Id)).ToList() : [];
+                    affected.Add(dir, videos);
                 }
 
-                if (byVersion.TryGetValue(video.Id, out var fresh))
+                return videos;
+            }
+
+            foreach (var (id, video) in updates)
+            {
+                if (_snapshot.Paths.TryGetValue(id, out var path) && GetDirectorySafe(path) is { } previous)
+                    GetVideos(previous);
+                if (video is not null && GetDirectorySafe(video.Path) is { Length: > 0 } current)
+                    GetVideos(current).Add(video);
+            }
+
+            // Jellyfin may ignore sidecar-only changes. Check timestamps only after library scans.
+            if (postScanProgress is not null)
+            {
+                var checkedCount = 0;
+                foreach (var (dir, row) in _snapshot.Directories)
                 {
-                    _byVersionId[video.Id] = fresh;
-                    foreach (var entry in fresh)
+                    token.ThrowIfCancellationRequested();
+                    try
                     {
-                        _bySourceId[entry.SourceId] = entry;
+                        if (Directory.GetLastWriteTimeUtc(dir) != row.ModifiedUtc ||
+                            row.Mirrors.Any(m => !File.Exists(m.FilePath) || File.GetLastWriteTimeUtc(m.FilePath) > row.ScannedUtc))
+                        {
+                            GetVideos(dir);
+                        }
                     }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.LogWarning(ex, "MultiSource 检查目录失败: {Directory}", dir);
+                    }
+
+                    postScanProgress.Report(50d * ++checkedCount / _snapshot.Directories.Count);
                 }
             }
 
-            _dirMtimes[dir] = mtimeUtc;
-            _dirLastCheckedUtc[dir] = DateTime.UtcNow;
+            var changes = new Dictionary<string, DirectoryIndex?>(StringComparer.Ordinal);
+            foreach (var (dir, videos) in affected)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    changes[dir] = videos.Count == 0 ? null : ScanDirectory(dir, videos, extensions, config);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    changes[dir] = RetainKnownMirrors(dir, videos);
+                    _logger.LogWarning(ex, "MultiSource 增量扫描失败: {Directory}", dir);
+                }
+            }
+
+            if (changes.Count > 0) Publish(changes, null, token);
+            postScanProgress?.Report(100);
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogDebug(ex, "MultiSource 单目录刷新失败: {Directory}", dir);
+            _scanLock.Release();
         }
     }
 
-    private List<VideoFileDescriptor> CollectVideosInDirectory(string dir)
+    private static DirectoryIndex ScanDirectory(
+        string dir, IReadOnlyList<VideoFileDescriptor> videos,
+        IReadOnlyList<string> extensions, Configuration config)
     {
-        var result = new List<VideoFileDescriptor>();
-        var query = new InternalItemsQuery
-        {
-            Recursive = true,
-            MediaTypes = [MediaType.Video],
-            IncludeAlternateVersions = true,
-            IncludeOwnedItems = true,
-            GroupByPresentationUniqueKey = false
-        };
-
-        var items = _library.GetItemList(query);
-        foreach (var item in items)
-        {
-            if (item is not Video video || string.IsNullOrWhiteSpace(video.Path))
-            {
-                continue;
-            }
-
-            var itemDir = GetDirectorySafe(video.Path);
-            if (dir.Equals(itemDir, StringComparison.Ordinal))
-            {
-                result.Add(new VideoFileDescriptor(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path)));
-            }
-        }
-
-        return result;
-    }
-
-    private static IReadOnlyList<MirrorSourceEntry> ScanDirectory(
-        string dir,
-        IReadOnlyList<VideoFileDescriptor> videos,
-        IReadOnlyList<string> extensions,
-        Configuration config,
-        out DateTime mtimeUtc)
-    {
-        mtimeUtc = Directory.GetLastWriteTimeUtc(dir);
-        if (videos.Count == 0)
-        {
-            return [];
-        }
-
+        var started = DateTime.UtcNow;
+        var mtimeUtc = Directory.GetLastWriteTimeUtc(dir);
         var mirrorFiles = new List<string>();
         foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))
         {
@@ -390,16 +341,12 @@ public sealed class NstrmIndexService
             }
         }
 
-        if (mirrorFiles.Count == 0)
-        {
-            return [];
-        }
-
-        return NstrmParser.MatchDirectoryMirrors(videos, mirrorFiles, extensions, config);
+        return new(mtimeUtc, started, videos,
+            NstrmParser.MatchDirectoryMirrors(videos, mirrorFiles, extensions, config));
     }
 
     public IReadOnlyList<MirrorSourceEntry> GetMirrorsForVersion(Guid versionId)
-        => _byVersionId.TryGetValue(versionId, out var list) ? list : [];
+        => _snapshot.Versions.TryGetValue(versionId, out var list) ? list : [];
 
     public bool TryGetMirrorBySourceId(string sourceId, out MirrorSourceEntry entry)
     {
@@ -410,8 +357,8 @@ public sealed class NstrmIndexService
         }
 
         var normalized = sourceId.Replace("-", "", StringComparison.Ordinal);
-        return _bySourceId.TryGetValue(normalized, out entry!)
-            || _bySourceId.TryGetValue(sourceId, out entry!);
+        return _snapshot.Sources.TryGetValue(normalized, out entry!)
+            || _snapshot.Sources.TryGetValue(sourceId, out entry!);
     }
 
     public ItemSourcesResponse GetItemSources(BaseItem item, IPAddress? clientIp, Configuration config)
@@ -425,7 +372,6 @@ public sealed class NstrmIndexService
         var versionItems = CollectVersionItems(item);
         foreach (var version in versionItems)
         {
-            RefreshDirectoryIfStale(version, config);
             var (primaryKey, primaryLabel, primaryPriority) = NstrmParser.ResolvePrimaryLabel(version.Path, config);
             var mirrors = GetMirrorsForVersion(version.Id);
 
@@ -479,14 +425,8 @@ public sealed class NstrmIndexService
         IPAddress? clientIp,
         Configuration config)
     {
-        var versionItem = _library.GetItemById(versionId);
-        if (versionItem is Video)
-        {
-            RefreshDirectoryIfStale(versionItem, config);
-        }
-
-        var mirrors = GetMirrorsForVersion(versionId);
-        if (mirrors.Count == 0)
+        var snapshot = _snapshot;
+        if (!snapshot.Versions.TryGetValue(versionId, out var mirrors))
         {
             return null;
         }
@@ -513,7 +453,8 @@ public sealed class NstrmIndexService
             return null;
         }
 
-        var (primaryKey, _, primaryPriority) = NstrmParser.ResolvePrimaryLabel(versionItem?.Path, config);
+        snapshot.Paths.TryGetValue(versionId, out var path);
+        var (primaryKey, _, primaryPriority) = NstrmParser.ResolvePrimaryLabel(path, config);
 
         if (!string.IsNullOrWhiteSpace(explicitSourceKey))
         {
@@ -563,9 +504,9 @@ public sealed class NstrmIndexService
     {
         Enabled = Plugin.Settings.Enabled,
         IsScanning = _isScanning,
-        VersionsWithMirrors = _byVersionId.Count,
-        TotalMirrors = _bySourceId.Count,
-        TrackedDirectories = _dirMtimes.Count,
+        VersionsWithMirrors = _snapshot.Versions.Count,
+        TotalMirrors = _snapshot.Sources.Count,
+        TrackedDirectories = _snapshot.Directories.Count,
         LastScanUtc = _lastScanUtc,
         LastScanSummary = _lastScanSummary
     };
@@ -601,36 +542,6 @@ public sealed class NstrmIndexService
         return result;
     }
 
-    private async Task SaveToDiskAsync(List<MirrorSourceEntry> entries, DateTime lastScanUtc, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var dir = Path.GetDirectoryName(_cacheFilePath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var state = new PersistedIndexState
-            {
-                LastScanUtc = lastScanUtc,
-                Entries = entries
-            };
-
-            var tempPath = _cacheFilePath + ".tmp";
-            await using (var stream = File.Create(tempPath))
-            {
-                await JsonSerializer.SerializeAsync(stream, state, JsonOptions, cancellationToken).ConfigureAwait(false);
-            }
-
-            File.Move(tempPath, _cacheFilePath, overwrite: true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "MultiSource 写入索引缓存失败: {Path}", _cacheFilePath);
-        }
-    }
-
     private static string? GetDirectorySafe(string filePath)
     {
         try
@@ -647,38 +558,98 @@ public sealed class NstrmIndexService
 public sealed class NstrmIndexHostedService(
     NstrmIndexService index,
     ILibraryManager library,
-    ILogger<NstrmIndexHostedService> logger) : IHostedService
+    ILogger<NstrmIndexHostedService> logger) : BackgroundService
 {
-    public async Task StartAsync(CancellationToken cancellationToken)
+    private readonly Channel<(Guid Id, VideoFileDescriptor? Video)> _events =
+        Channel.CreateUnbounded<(Guid, VideoFileDescriptor?)>(new() { SingleReader = true });
+    private bool _bootstrap;
+
+    public override Task StartAsync(CancellationToken cancellationToken)
     {
-        await index.LoadFromDiskAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _bootstrap = index.Load();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "MultiSource 索引加载失败，请检查数据库并重新扫描");
+        }
         library.ItemAdded += OnItemChanged;
         library.ItemUpdated += OnItemChanged;
-        library.ItemRemoved += OnItemChanged;
+        library.ItemRemoved += OnItemRemoved;
+        return base.StartAsync(cancellationToken);
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
+    public override Task StopAsync(CancellationToken cancellationToken)
     {
         library.ItemAdded -= OnItemChanged;
         library.ItemUpdated -= OnItemChanged;
-        library.ItemRemoved -= OnItemChanged;
-        return Task.CompletedTask;
+        library.ItemRemoved -= OnItemRemoved;
+        _events.Writer.TryComplete();
+        return DrainAsync(cancellationToken);
+    }
+
+    private async Task DrainAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (ExecuteTask is not null) await ExecuteTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await base.StopAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private void OnItemChanged(object? sender, ItemChangeEventArgs e)
     {
-        if (!Plugin.Settings.Enabled || e.Item is not Video video)
+        if (Plugin.Settings.Enabled && e.Item is Video video && !string.IsNullOrWhiteSpace(video.Path))
+            _events.Writer.TryWrite((video.Id, new(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path))));
+    }
+
+    private void OnItemRemoved(object? sender, ItemChangeEventArgs e)
+    {
+        if (Plugin.Settings.Enabled && e.Item is Video video)
+            _events.Writer.TryWrite((video.Id, null));
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (_bootstrap && Plugin.Settings.Enabled)
         {
-            return;
+            try
+            {
+                await index.ScanAllAsync(cancellationToken: stoppingToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "MultiSource 首次索引失败，请手动执行全量扫描");
+            }
         }
 
-        try
+        while (await _events.Reader.WaitToReadAsync(stoppingToken).ConfigureAwait(false))
         {
-            index.RefreshDirectoryForItem(video);
+            await Task.Delay(300, stoppingToken).ConfigureAwait(false);
+            var updates = new Dictionary<Guid, VideoFileDescriptor?>();
+            while (_events.Reader.TryRead(out var change)) updates[change.Id] = change.Video;
+            try
+            {
+                await index.UpdateAsync(updates, stoppingToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "MultiSource 增量索引失败");
+            }
         }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "MultiSource 处理媒体库事件失败: {Path}", video.Path);
-        }
+    }
+}
+
+public sealed class NstrmPostScanTask(NstrmIndexService index) : ILibraryPostScanTask
+{
+    public Task Run(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        if (!Plugin.Settings.Enabled) return Task.CompletedTask;
+        if (index.GetStatus().LastScanUtc is null) return index.ScanAllAsync(progress, cancellationToken);
+        return index.UpdateAsync(ImmutableDictionary<Guid, VideoFileDescriptor?>.Empty, cancellationToken, progress);
     }
 }

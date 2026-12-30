@@ -9,7 +9,6 @@ namespace Jellyfin.Plugin.MultiSource;
 
 public sealed class NstrmMediaSourceProvider(
     NstrmIndexService index,
-    ILibraryManager library,
     IServiceProvider serviceProvider,
     ILogger<NstrmMediaSourceProvider> logger) : IMediaSourceProvider
 {
@@ -53,13 +52,6 @@ public sealed class NstrmMediaSourceProvider(
                 continue;
             }
 
-            var versionItem = versionId == item.Id ? item : library.GetItemById(versionId);
-            if (versionItem is not Video)
-            {
-                continue;
-            }
-
-            index.RefreshDirectoryIfStale(versionItem, config);
             var mirrors = index.GetMirrorsForVersion(versionId);
             if (mirrors.Count == 0)
             {

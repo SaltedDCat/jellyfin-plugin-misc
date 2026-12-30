@@ -292,6 +292,77 @@ void AssertEqual<T>(T expected, T actual, string message)
     }
 }
 
+// SQLite round trip with no library implementation: any playback query would fail.
+{
+    var root = Directory.CreateTempSubdirectory("multi-source-").FullName;
+    try
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(root, "season")).FullName;
+        var first = new VideoFileDescriptor(Guid.NewGuid(), Path.Combine(dir, "E01.mkv"), "E01");
+        var second = new VideoFileDescriptor(Guid.NewGuid(), Path.Combine(dir, "E02.mkv"), "E02");
+        var file = Path.Combine(dir, "E01.115.nstrm");
+        File.WriteAllText(file, "https://example.com/video");
+        NstrmIndexService OpenIndex() => new(null!, root, null!, NullLogger<NstrmIndexService>.Instance);
+        var index = OpenIndex();
+        Assert(index.Load(), "fresh database requires bootstrap");
+        var store = new NstrmIndexStore(root);
+        store.Save(new(), DateTime.UtcNow, default);
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?>
+        {
+            [first.Id] = first, [second.Id] = second
+        }, default);
+        var row = store.Load().Directories[dir];
+        AssertEqual(2, row.Videos.Count, "persist video without mirrors");
+        AssertEqual(1, row.Mirrors.Count, "persist matched mirror");
+        var sourceId = row.Mirrors.Single().SourceId;
+        var legacyRoot = Path.Combine(root, "legacy");
+        var legacyFolder = Directory.CreateDirectory(Path.Combine(legacyRoot, "multi-source"));
+        File.WriteAllText(Path.Combine(legacyFolder.FullName, "index.json"),
+            System.Text.Json.JsonSerializer.Serialize(new PersistedIndexState { Entries = row.Mirrors.ToList() }));
+        var legacy = new NstrmIndexService(null!, legacyRoot, null!, NullLogger<NstrmIndexService>.Instance);
+        Assert(legacy.Load(), "legacy cache requires bootstrap");
+        Assert(legacy.TryGetMirrorBySourceId(sourceId, out _), "legacy cache serves mirrors during bootstrap");
+        File.Delete(file);
+        index = OpenIndex();
+        Assert(!index.Load(), "restore completed inventory");
+        AssertEqual(sourceId, index.ResolvePlaybackTarget(first.Id, sourceId, null, null, new())?.SourceId,
+            "playback uses memory without rescanning deleted file");
+        Assert(index.ResolvePlaybackTarget(second.Id, null, null, null, new()) is null, "local-only lookup");
+        await new NstrmPostScanTask(index).Run(new Progress<double>(), default);
+        Assert(!index.TryGetMirrorBySourceId(sourceId, out _), "post-scan discovers sidecar deletion");
+        File.WriteAllText(file, "https://example.com/new");
+        Directory.SetLastWriteTimeUtc(dir, DateTime.UtcNow.AddSeconds(-10));
+        await new NstrmPostScanTask(index).Run(new Progress<double>(), default);
+        AssertEqual("https://example.com/new", index.GetMirrorsForVersion(first.Id).Single().TargetUrl, "sidecar addition");
+        File.Delete(file);
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [second.Id] = second }, default);
+        Assert(!index.TryGetMirrorBySourceId(sourceId, out _), "remove stale source on sibling event");
+        var moved = first with { Path = Path.Combine(root, "E01.mkv") };
+        File.WriteAllText(Path.Combine(root, "E01.115.nstrm"), "https://example.com/moved");
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [first.Id] = moved }, default);
+        AssertEqual(second.Id, store.Load().Directories[dir].Videos.Single().Id, "move removes old path");
+        AssertEqual("https://example.com/moved", index.GetMirrorsForVersion(first.Id).Single().TargetUrl, "move rematches");
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [first.Id] = null }, default);
+        index = OpenIndex();
+        index.Load();
+        AssertEqual(1, index.GetStatus().TrackedDirectories, "drop empty directory");
+        AssertEqual(0, index.GetStatus().TotalMirrors, "deletion survives restart");
+        try
+        {
+            store.Save(new(), DateTime.UtcNow, new CancellationToken(true));
+            Assert(false, "cancelled scan should throw");
+        }
+        catch (OperationCanceledException)
+        {
+            Assert(store.Load().Directories.ContainsKey(dir), "cancelled full scan rolls back");
+        }
+    }
+    finally
+    {
+        Directory.Delete(root, true);
+    }
+}
+
 if (failures > 0)
 {
     Console.Error.WriteLine($"Total failures: {failures}");
