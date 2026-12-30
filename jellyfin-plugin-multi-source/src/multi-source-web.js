@@ -1,10 +1,10 @@
-/*! @multi-source-web-version: 0.1.0.3 */
+/*! @multi-source-web-version: 0.1.0.11 */
 (() => {
     'use strict';
 
     if (window.__saltedDCatMultiSourceLoaded) return;
     window.__saltedDCatMultiSourceLoaded = true;
-    window.__saltedDCatMultiSourceWebVersion = "0.1.0.3";
+    window.__saltedDCatMultiSourceWebVersion = "0.1.0.11";
 
     const STORAGE_KEY = 'salteddcat.multisource.preferredKey';
     const CACHE_TTL_MS = 10000;
@@ -13,8 +13,8 @@
     const TICKS_PER_SECOND = 10000000;
     const TICKS_PER_MS = 10000;
     const OSD_STYLE_ID = 'ms-osd-styles';
-    const WEB_ASSET_VERSION = "0.1.0.3";
-    const OSD_STYLES = ".msOsdSourceSection{border-top:1px solid var(--md-sys-color-outline-variant,#41464e);margin-top:8px;padding-top:8px;display:flex;flex-direction:column;min-height:0;flex-shrink:0}.msOsdSourceSection .msOsdSourceHeading{display:flex !important;align-items:center;gap:6px;flex-shrink:0;margin:0 0 8px;padding:0 8px;font-size:1em;font-weight:500}.msOsdSourceSection .msOsdSourceList{max-height:160px;overflow-y:auto}";
+    const WEB_ASSET_VERSION = "0.1.0.11";
+    const OSD_STYLES = ".playbackOptionsPanel .msOsdHiddenVersion{display:none !important}.playbackOptionsPanel .msOsdVersionHasMenu{position:relative}.playbackOptionsPanel .msOsdVersionMenuBadge{display:inline-flex;align-items:center;gap:2px;margin-top:4px;font-size:0.78em;color:var(--md-sys-color-primary,#70d2ff);opacity:0.92;line-height:1.2}.playbackOptionsPanel .msOsdVersionMenuBadge .material-icons{font-size:1.15em}.playbackOptionsPanel .playbackOptionsChoice[aria-pressed=\"true\"] .msOsdVersionMenuBadge{color:var(--md-sys-color-on-primary,#002b3d)}@keyframes msOsdSlideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}@keyframes msOsdSlideOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(24px)}}@keyframes msOsdFadeIn{from{opacity:0}to{opacity:1}}.playbackOptionsPanel .playbackOptionsColumn.msOsdVersionColHost{position:relative;overflow:hidden}.playbackOptionsPanel .msOsdSingleVersionView{display:flex;flex-direction:column;gap:8px;min-width:0;animation:msOsdFadeIn 160ms ease}.playbackOptionsPanel .msOsdVersionHeader{box-sizing:border-box;padding:8px 10px;border:1px solid var(--md-sys-color-outline-variant,#41464e);border-radius:10px;background:var(--md-sys-color-surface-container,rgba(255,255,255,0.05));color:var(--md-sys-color-on-surface,inherit);font-size:0.9em;line-height:1.35;overflow-wrap:anywhere}.playbackOptionsPanel .msOsdVersionHeaderMeta{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:0.85em;font-weight:500;color:var(--md-sys-color-on-surface-variant,#b5c0cc)}.playbackOptionsPanel .msOsdVersionHeaderMeta .material-icons{font-size:1.15em;color:var(--md-sys-color-primary,#70d2ff)}.playbackOptionsPanel .msOsdSourceList{display:flex;flex-direction:column;gap:2px;min-width:0}.playbackOptionsPanel .msOsdSourceChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 10px;border:0;border-radius:8px;color:var(--md-sys-color-on-surface,inherit);background:transparent;font:inherit;font-size:0.95em;text-align:start;overflow-wrap:anywhere;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease,color 140ms ease,transform 100ms ease}.playbackOptionsPanel .msOsdSourceChoice:active{transform:scale(0.985)}.playbackOptionsPanel .msOsdSourceChoiceLabel{flex:1;min-width:0}.playbackOptionsPanel .msOsdSourceChoiceCheck{flex-shrink:0;font-size:1.15em;visibility:hidden}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"]{color:var(--md-sys-color-on-primary,#002b3d);background:var(--md-sys-color-primary,#70d2ff);font-weight:600}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"] .msOsdSourceChoiceCheck{visibility:visible}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:hover,.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSourceChoice:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuOverlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;min-height:0;background:var(--md-sys-color-surface-container-high,#1d2229);color:var(--md-sys-color-on-surface,#f0f3f7);box-sizing:border-box;animation:msOsdSlideIn 200ms cubic-bezier(0.2,0,0,1)}.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing{animation:msOsdSlideOut 150ms cubic-bezier(0.4,0,1,1) forwards;pointer-events:none}.playbackOptionsPanel .msOsdSubmenuHeader{appearance:none;border:0;border-bottom:1px solid var(--md-sys-color-outline-variant,#41464e);margin:0;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:4px;flex-shrink:0;padding:8px 10px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease}.playbackOptionsPanel .msOsdSubmenuHeader:hover,.playbackOptionsPanel .msOsdSubmenuHeader:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSubmenuHeader:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuTitle{display:flex;align-items:center;gap:6px;font-size:0.9em;font-weight:600;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuTitle .material-icons{font-size:1.2em;flex-shrink:0;color:var(--md-sys-color-on-surface,inherit)}.playbackOptionsPanel .msOsdSubmenuVersionInfo{display:block;font-size:0.8em;color:var(--md-sys-color-on-surface-variant,#b5c0cc);overflow-wrap:anywhere;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 6px 10px;display:flex;flex-direction:column;gap:2px}.playbackOptionsPanel-compact .msOsdSourceChoice{min-height:48px;padding:12px 12px}.playbackOptionsPanel-compact .msOsdSubmenuHeader{gap:6px;padding:10px 12px}.playbackOptionsPanel-compact .msOsdSubmenuList{padding:8px 8px 12px;gap:4px}@media (max-height:520px){.playbackOptionsPanel .msOsdSubmenuHeader{padding:6px 10px}.playbackOptionsPanel .msOsdSubmenuList{padding:6px 6px 8px}.playbackOptionsPanel .msOsdSourceChoice{min-height:40px;padding:8px 10px}}@media (prefers-reduced-motion:reduce){.playbackOptionsPanel .msOsdSubmenuOverlay,.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing,.playbackOptionsPanel .msOsdSingleVersionView{animation:none !important}.playbackOptionsPanel .msOsdSourceChoice,.playbackOptionsPanel .msOsdSubmenuHeader{transition:none !important}}.trackSelections .selectMirrorSourceContainer .msSegmentedGroup{grid-area:1 / 3;flex:1 1 auto;display:flex;width:100%;min-width:0;box-sizing:border-box;overflow:hidden;border:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)));border-radius:24px;background:var(--md-sys-color-surface-container,transparent)}.trackSelections .selectMirrorSourceContainer .msSegmentBtn{appearance:none;border:0;margin:0;background:transparent;color:var(--md-sys-color-on-surface,inherit);font:inherit;position:relative;display:inline-flex;flex:1 1 auto;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:38px;padding:8px 12px;font-size:14px;font-weight:500;line-height:1.3;text-align:center;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}[data-theme=\"material3\"] .trackSelections .selectMirrorSourceContainer .msSegmentBtn{min-height:46px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn + .msSegmentBtn{border-inline-start:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"false\"]:hover{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.08))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"]{background:var(--md-sys-color-secondary-container,var(--jf-palette-primary-main,#2d4654));color:var(--md-sys-color-on-secondary-container,var(--jf-palette-primary-contrastText,#fff));font-weight:600}.trackSelections .selectMirrorSourceContainer .msSegmentBtn:focus-visible{outline:2px solid var(--md-sys-color-primary,currentColor);outline-offset:-2px;z-index:1}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{display:none;flex:none;font-size:18px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"] .msSegmentCheck{display:inline-flex}.trackSelections .selectMirrorSourceContainer .msSegmentLabel{min-width:0;overflow-wrap:anywhere}@media (max-width:35em){.trackSelections .selectMirrorSourceContainer .msSegmentBtn{padding:8px 8px;gap:4px;font-size:13px}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{font-size:16px}}";
 
     /** @type {Map<string, { id: string, key: string }>} */
     const selectedByVersion = new Map();
@@ -38,9 +38,83 @@
     };
 
     let rememberWebSelection = true;
+    let lastWebSourcePref = '';
 
     function normalizeId(raw) {
         return raw ? String(raw).replace(/-/g, '').toLowerCase() : '';
+    }
+
+    function getCurrentUserId() {
+        const apiClient = window.ApiClient;
+        if (!apiClient) return '';
+        try {
+            if (typeof apiClient.getCurrentUserId === 'function') {
+                const uid = apiClient.getCurrentUserId();
+                if (uid) return String(uid);
+            }
+        } catch {
+            // Ignore ApiClient errors.
+        }
+        return String(apiClient._serverInfo?.UserId || apiClient._currentUser?.Id || '');
+    }
+
+    function getWebSourcePreference() {
+        try {
+            if (window.NativeShell?.shouldAutoPreferStrmVideoVersion?.()) {
+                return 'strm';
+            }
+        } catch {
+            // Ignore NativeShell errors.
+        }
+        try {
+            const userId = getCurrentUserId();
+            const key = userId ? `${userId}-preferredVideoVersion` : 'preferredVideoVersion';
+            return window.localStorage.getItem(key) === 'strm' ? 'strm' : 'local';
+        } catch {
+            return 'local';
+        }
+    }
+
+    function syncWebSourcePreference() {
+        const pref = getWebSourcePreference();
+        if (lastWebSourcePref && lastWebSourcePref !== pref) {
+            selectedByVersion.clear();
+        }
+        lastWebSourcePref = pref;
+        return pref;
+    }
+
+    function resolvePreferredOption(options, versionId, data) {
+        if (!Array.isArray(options) || options.length === 0) return null;
+        const webPref = syncWebSourcePreference();
+
+        const existingSelection = versionId ? selectedByVersion.get(versionId) : null;
+        if (existingSelection) {
+            const matched = options.find(o => o.Id === existingSelection.id);
+            if (matched) return matched;
+        }
+
+        if (webPref === 'strm') {
+            const firstRemote = options.find(o => o.IsRemote);
+            if (firstRemote) return firstRemote;
+        } else {
+            const firstLocal = options.find(o => !o.IsRemote);
+            if (firstLocal) return firstLocal;
+        }
+
+        const rememberedKey = getRememberedKey();
+        if (rememberedKey) {
+            const byKey = options.find(o => (o.Key || '').toLowerCase() === rememberedKey);
+            if (byKey) return byKey;
+        }
+
+        const serverDefaultId = data?.DefaultSourceIds && versionId ? data.DefaultSourceIds[versionId] : '';
+        if (serverDefaultId) {
+            const byDefault = options.find(o => o.Id === serverDefaultId);
+            if (byDefault) return byDefault;
+        }
+
+        return options[0];
     }
 
     function getRememberedKey() {
@@ -159,21 +233,69 @@
         nowPlaying.itemId = routeItemId;
         nowPlaying.versionId = versionId;
 
+        const webPref = syncWebSourcePreference();
+
         const explicit = selectedByVersion.get(versionId);
         if (explicit && explicit.id) {
             url.searchParams.set('_msId', explicit.id);
             nowPlaying.mediaSourceId = explicit.id !== 'primary' ? normalizeId(explicit.id) : versionId;
         } else {
-            nowPlaying.mediaSourceId = versionId;
-            const remembered = getRememberedKey();
-            if (remembered) {
-                url.searchParams.set('_msKey', remembered);
-            } else {
-                return rawUrl;
+            const cached = itemCache.get(routeItemId);
+            const cachedOptions = (cached && (Date.now() - cached.ts) < CACHE_TTL_MS)
+                ? cached.data?.Versions?.[versionId]
+                : null;
+            if (Array.isArray(cachedOptions) && cachedOptions.length >= 2) {
+                const chosen = resolvePreferredOption(cachedOptions, versionId, cached.data);
+                if (chosen && chosen.Id) {
+                    url.searchParams.set('_msId', chosen.Id);
+                    nowPlaying.mediaSourceId = chosen.Id !== 'primary' ? normalizeId(chosen.Id) : versionId;
+                    if (/^https?:\/\//i.test(rawUrl)) {
+                        return url.toString();
+                    }
+                    return url.pathname + url.search + url.hash;
+                }
             }
+            // Do not blindly send a stale rememberedKey that may contradict webPref.
+            nowPlaying.mediaSourceId = versionId;
+            return rawUrl;
         }
 
         // Preserve relative URL shape when original URL was relative.
+        if (/^https?:\/\//i.test(rawUrl)) {
+            return url.toString();
+        }
+        return url.pathname + url.search + url.hash;
+    }
+
+    async function resolvePlaybackInfoUrlAsync(rawUrl, body, rawItemId) {
+        const base = window.location.origin;
+        let url;
+        try {
+            url = new URL(rawUrl, base);
+        } catch {
+            return rawUrl;
+        }
+        if (url.searchParams.has('_msId') || url.searchParams.has('_msKey')) {
+            return rawUrl;
+        }
+        const queryMsId = url.searchParams.get('MediaSourceId') || url.searchParams.get('mediaSourceId') || '';
+        const bodyMsId = extractBodyMediaSourceId(body);
+        const routeItemId = normalizeId(rawItemId);
+        const versionId = normalizeId(queryMsId || bodyMsId) || routeItemId;
+
+        const data = await fetchItemSources(rawItemId);
+        const options = data?.Versions?.[versionId];
+        if (!Array.isArray(options) || options.length < 2) {
+            return rawUrl;
+        }
+
+        const chosen = resolvePreferredOption(options, versionId, data);
+        if (!chosen || !chosen.Id) {
+            return rawUrl;
+        }
+
+        url.searchParams.set('_msId', chosen.Id);
+        nowPlaying.mediaSourceId = chosen.Id !== 'primary' ? normalizeId(chosen.Id) : versionId;
         if (/^https?:\/\//i.test(rawUrl)) {
             return url.toString();
         }
@@ -226,9 +348,11 @@
         return originalXhrSend.apply(this, arguments);
     };
 
-    if (typeof window.fetch === 'function') {
-        const originalFetch = window.fetch;
+    const originalFetch = typeof window.fetch === 'function' ? window.fetch : null;
+    if (originalFetch) {
         window.fetch = function (input, init) {
+            const self = this;
+            const origArgs = arguments;
             try {
                 const rawUrl = typeof input === 'string'
                     ? input
@@ -237,22 +361,39 @@
                 if (SESSION_PLAYING_RE.test(rawUrl)) {
                     captureSessionPlaying(rawUrl, body);
                 }
-                if (PLAYBACK_INFO_RE.test(rawUrl)) {
+                const match = rawUrl.match(PLAYBACK_INFO_RE);
+                if (match) {
                     const rewritten = rewritePlaybackInfoUrl(rawUrl, body);
                     if (rewritten !== rawUrl) {
                         if (typeof input === 'string') {
-                            return originalFetch.call(this, rewritten, init);
+                            return originalFetch.call(self, rewritten, init);
                         }
                         if (input instanceof Request) {
                             const req = new Request(rewritten, input);
-                            return originalFetch.call(this, req, init);
+                            return originalFetch.call(self, req, init);
                         }
+                    } else {
+                        const rawItemId = match[1];
+                        return resolvePlaybackInfoUrlAsync(rawUrl, body, rawItemId)
+                            .then(asyncRewritten => {
+                                if (asyncRewritten !== rawUrl) {
+                                    if (typeof input === 'string') {
+                                        return originalFetch.call(self, asyncRewritten, init);
+                                    }
+                                    if (input instanceof Request) {
+                                        const req = new Request(asyncRewritten, input);
+                                        return originalFetch.call(self, req, init);
+                                    }
+                                }
+                                return originalFetch.apply(self, origArgs);
+                            })
+                            .catch(() => originalFetch.apply(self, origArgs));
                     }
                 }
             } catch {
                 // Fall back to original fetch on any unexpected error.
             }
-            return originalFetch.apply(this, arguments);
+            return originalFetch.apply(self, origArgs);
         };
     }
 
@@ -270,7 +411,27 @@
         return null;
     }
 
+    function selectMirrorSegment(form, group, btn) {
+        if (!btn) return;
+        const buttons = group.querySelectorAll('.msSegmentBtn');
+        for (const item of buttons) {
+            const isSelected = item === btn;
+            item.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+            item.tabIndex = isSelected ? 0 : -1;
+        }
+        const versionSelect = form.querySelector('.selectSource');
+        const versionId = normalizeId(versionSelect?.value || getCurrentItemIdFromUrl() || '');
+        const id = btn.dataset.msSourceId || '';
+        const key = btn.dataset.msSourceKey || '';
+        if (versionId && id) {
+            selectedByVersion.set(versionId, { id, key });
+            setRememberedKey(key);
+        }
+    }
+
     function ensureMirrorContainer(form, versionContainer) {
+        ensureOsdStyles();
+
         let container = form.querySelector('.selectMirrorSourceContainer');
         if (container) return container;
 
@@ -278,8 +439,8 @@
         container.className = 'selectContainer selectMirrorSourceContainer hide trackSelectionFieldContainer flex-shrink-zero';
         container.innerHTML =
             '<span class="material-icons detailTrackIcon cloud_queue" aria-hidden="true"></span>' +
-            '<span class="detailTrackValue" aria-hidden="true"></span>' +
-            '<select is="emby-select" class="selectMirrorSource detailTrackSelect" label="播放源"></select>';
+            '<span class="selectLabel">播放源</span>' +
+            '<div class="msSegmentedGroup" role="radiogroup" aria-label="播放源"></div>';
 
         if (versionContainer && versionContainer.parentElement === form) {
             versionContainer.after(container);
@@ -287,32 +448,39 @@
             form.prepend(container);
         }
 
-        const select = container.querySelector('.selectMirrorSource');
-        if (select) {
-            if (typeof select.setLabel === 'function') {
-                select.setLabel('播放源');
-            } else {
-                select.setAttribute('label', '播放源');
-                select.setAttribute('aria-label', '播放源');
-            }
-            window.requestAnimationFrame(() => {
-                if (!container.querySelector('.selectLabel')) {
-                    const labelEl = document.createElement('label');
-                    labelEl.className = 'selectLabel';
-                    labelEl.textContent = '播放源';
-                    select.before(labelEl);
+        const group = container.querySelector('.msSegmentedGroup');
+        if (group) {
+            group.addEventListener('click', event => {
+                const btn = event.target instanceof Element ? event.target.closest('.msSegmentBtn') : null;
+                if (btn && group.contains(btn)) {
+                    selectMirrorSegment(form, group, btn);
                 }
             });
-            select.addEventListener('change', () => {
-                syncDisplayValue(container, select);
-                const versionSelect = form.querySelector('.selectSource');
-                const versionId = normalizeId(versionSelect?.value || getCurrentItemIdFromUrl() || '');
-                const selectedOpt = select.options[select.selectedIndex];
-                if (versionId && selectedOpt) {
-                    const id = selectedOpt.value;
-                    const key = selectedOpt.dataset.sourceKey || '';
-                    selectedByVersion.set(versionId, { id, key });
-                    setRememberedKey(key);
+
+            group.addEventListener('keydown', event => {
+                const current = event.target instanceof Element ? event.target.closest('.msSegmentBtn') : null;
+                if (!current || !group.contains(current)) return;
+
+                const buttons = Array.from(group.querySelectorAll('.msSegmentBtn'));
+                if (buttons.length === 0) return;
+
+                const index = buttons.indexOf(current);
+                let nextIndex = -1;
+                if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                    nextIndex = (index - 1 + buttons.length) % buttons.length;
+                } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                    nextIndex = (index + 1) % buttons.length;
+                } else if (event.key === 'Home') {
+                    nextIndex = 0;
+                } else if (event.key === 'End') {
+                    nextIndex = buttons.length - 1;
+                }
+
+                if (nextIndex >= 0) {
+                    event.preventDefault();
+                    const nextBtn = buttons[nextIndex];
+                    nextBtn.focus();
+                    selectMirrorSegment(form, group, nextBtn);
                 }
             });
         }
@@ -320,84 +488,91 @@
         return container;
     }
 
-    function syncDisplayValue(container, select) {
-        const valueEl = container.querySelector('.detailTrackValue');
-        if (!valueEl) return;
-        const opt = select.options[select.selectedIndex];
-        valueEl.textContent = opt ? (opt.label || opt.textContent) : '';
-    }
-
     function renderMirrorOptions(form, data) {
         const versionContainer = form.querySelector('.selectSourceContainer');
         const versionSelect = form.querySelector('.selectSource');
-        const mirrorContainer = ensureMirrorContainer(form, versionContainer);
-        const mirrorSelect = mirrorContainer.querySelector('.selectMirrorSource');
-        if (!mirrorSelect) return;
 
-        if (!data || !data.Versions) {
-            delete mirrorSelect.dataset.msSig;
-            mirrorContainer.classList.add('hide');
+        if (!versionSelect || versionSelect.options.length === 0) {
+            const existingContainer = form.querySelector('.selectMirrorSourceContainer');
+            if (existingContainer) {
+                const existingGroup = existingContainer.querySelector('.msSegmentedGroup');
+                if (existingGroup) {
+                    delete existingGroup.dataset.msSig;
+                    existingGroup.replaceChildren();
+                }
+                existingContainer.classList.add('hide');
+            }
             return;
         }
 
-        if (mirrorSelect.getAttribute('aria-expanded') === 'true') {
+        const mirrorContainer = ensureMirrorContainer(form, versionContainer);
+        const mirrorGroup = mirrorContainer.querySelector('.msSegmentedGroup');
+        if (!mirrorGroup) return;
+
+        if (!data || !data.Versions) {
+            delete mirrorGroup.dataset.msSig;
+            mirrorContainer.classList.add('hide');
+            mirrorGroup.replaceChildren();
             return;
         }
 
         rememberWebSelection = data.RememberWebSelection !== false;
 
-        const currentVersionId = normalizeId(versionSelect?.value || data.ItemId || getCurrentItemIdFromUrl() || '');
+        const currentVersionId = normalizeId(versionSelect.value || '');
         const options = data.Versions[currentVersionId];
 
         if (!Array.isArray(options) || options.length < 2) {
-            delete mirrorSelect.dataset.msSig;
+            delete mirrorGroup.dataset.msSig;
             mirrorContainer.classList.add('hide');
-            mirrorSelect.replaceChildren();
-            syncDisplayValue(mirrorContainer, mirrorSelect);
+            mirrorGroup.replaceChildren();
             return;
         }
 
-        const existingSelection = selectedByVersion.get(currentVersionId);
-        const rememberedKey = getRememberedKey();
-        const serverDefaultId = data.DefaultSourceIds && data.DefaultSourceIds[currentVersionId];
-
-        let targetId = '';
-        if (existingSelection && options.some(o => o.Id === existingSelection.id)) {
-            targetId = existingSelection.id;
-        } else if (rememberedKey) {
-            const byKey = options.find(o => (o.Key || '').toLowerCase() === rememberedKey);
-            if (byKey) targetId = byKey.Id;
-        }
-        if (!targetId && serverDefaultId && options.some(o => o.Id === serverDefaultId)) {
-            targetId = serverDefaultId;
-        }
-        if (!targetId) {
-            targetId = options[0].Id;
-        }
+        const chosen = resolvePreferredOption(options, currentVersionId, data) || options[0];
+        const targetId = chosen.Id;
 
         const sig = `${currentVersionId}|${options.map(o => `${o.Id}:${o.Key || ''}:${o.Label || ''}`).join(',')}`;
-        if (mirrorSelect.dataset.msSig !== sig || mirrorSelect.options.length !== options.length) {
+        const existingButtons = mirrorGroup.querySelectorAll('.msSegmentBtn');
+        if (mirrorGroup.dataset.msSig !== sig || existingButtons.length !== options.length) {
             const fragment = document.createDocumentFragment();
             for (const opt of options) {
-                const el = document.createElement('option');
-                el.value = opt.Id;
-                el.dataset.sourceKey = opt.Key || '';
-                el.textContent = opt.Label || opt.Key || opt.Id;
-                if (opt.Id === targetId) el.selected = true;
-                fragment.appendChild(el);
+                const labelText = opt.Label || opt.Key || opt.Id;
+                const isSelected = opt.Id === targetId;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'msSegmentBtn';
+                btn.setAttribute('role', 'radio');
+                btn.dataset.msSourceId = opt.Id;
+                btn.dataset.msSourceKey = opt.Key || '';
+                btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+                btn.tabIndex = isSelected ? 0 : -1;
+                btn.title = labelText;
+
+                const checkEl = document.createElement('span');
+                checkEl.className = 'material-icons check msSegmentCheck';
+                checkEl.setAttribute('aria-hidden', 'true');
+
+                const labelEl = document.createElement('span');
+                labelEl.className = 'msSegmentLabel';
+                labelEl.textContent = labelText;
+
+                btn.append(checkEl, labelEl);
+                fragment.appendChild(btn);
             }
 
-            mirrorSelect.replaceChildren(fragment);
-            mirrorSelect.dataset.msSig = sig;
-            mirrorSelect.value = targetId;
-            syncDisplayValue(mirrorContainer, mirrorSelect);
-        } else if (mirrorSelect.value !== targetId) {
-            mirrorSelect.value = targetId;
-            syncDisplayValue(mirrorContainer, mirrorSelect);
+            mirrorGroup.replaceChildren(fragment);
+            mirrorGroup.dataset.msSig = sig;
+        } else {
+            for (const btn of existingButtons) {
+                const isSelected = btn.dataset.msSourceId === targetId;
+                btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+                btn.tabIndex = isSelected ? 0 : -1;
+            }
         }
 
-        const chosen = options.find(o => o.Id === targetId) || options[0];
-        selectedByVersion.set(currentVersionId, { id: chosen.Id, key: chosen.Key || '' });
+        const chosenOpt = options.find(o => o.Id === targetId) || chosen;
+        selectedByVersion.set(currentVersionId, { id: chosenOpt.Id, key: chosenOpt.Key || '' });
 
         mirrorContainer.classList.remove('hide');
         // Ensure trackSelections form is visible even if Jellyfin hid it for a single-version item.
@@ -457,7 +632,8 @@
         }
 
         try {
-            const res = await fetch(url, { method: 'GET', headers, signal });
+            const fetchFn = originalFetch || window.fetch;
+            const res = await fetchFn(url, { method: 'GET', headers, signal });
             if (!res.ok) {
                 itemCache.set(key, { data: null, ts: Date.now() });
                 return null;
@@ -617,20 +793,201 @@
             return { activeVersionId: fallbackVersionId, activeSourceId: '' };
         }
 
-        const explicit = selectedByVersion.get(fallbackVersionId);
-        if (explicit && options.some(o => o.Id === explicit.id)) {
-            return { activeVersionId: fallbackVersionId, activeSourceId: explicit.id };
+        const chosen = resolvePreferredOption(options, fallbackVersionId, data) || options[0];
+        return { activeVersionId: fallbackVersionId, activeSourceId: chosen.Id };
+    }
+
+    /** @type {WeakSet<Element>} */
+    const boundOsdPanels = new WeakSet();
+
+    function closeOsdSubmenu(panel, animate = false) {
+        if (!panel) return;
+        const overlay = panel.querySelector('.msOsdSubmenuOverlay');
+        if (!overlay) {
+            for (const host of panel.querySelectorAll('.msOsdVersionColHost')) {
+                host.classList.remove('msOsdVersionColHost');
+            }
+            return;
         }
-        const serverDefaultId = data.DefaultSourceIds && data.DefaultSourceIds[fallbackVersionId];
-        if (serverDefaultId && options.some(o => o.Id === serverDefaultId)) {
-            return { activeVersionId: fallbackVersionId, activeSourceId: serverDefaultId };
+        const host = overlay.closest('.msOsdVersionColHost');
+        const prefersReduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+        if (animate && !prefersReduced) {
+            if (overlay.classList.contains('msOsdSubmenuClosing')) return;
+            overlay.classList.add('msOsdSubmenuClosing');
+            let removed = false;
+            const finish = () => {
+                if (removed) return;
+                removed = true;
+                overlay.remove();
+                host?.classList.remove('msOsdVersionColHost');
+            };
+            overlay.addEventListener('animationend', finish, { once: true });
+            window.setTimeout(finish, 180);
+            return;
         }
-        return { activeVersionId: fallbackVersionId, activeSourceId: options[0].Id };
+        overlay.remove();
+        host?.classList.remove('msOsdVersionColHost');
+    }
+
+    function clearOsdSourceRows(panel, versionColumn) {
+        panel?.querySelector('.msOsdSourceSection')?.remove();
+        closeOsdSubmenu(panel);
+        if (versionColumn) {
+            for (const el of versionColumn.querySelectorAll('.msOsdSourceRow, .msOsdSingleVersionView, .msOsdVersionMenuBadge')) {
+                el.remove();
+            }
+            for (const hidden of versionColumn.querySelectorAll('.msOsdHiddenVersion')) {
+                hidden.classList.remove('msOsdHiddenVersion');
+            }
+            for (const marked of versionColumn.querySelectorAll('.msOsdVersionHasMenu')) {
+                marked.classList.remove('msOsdVersionHasMenu');
+                delete marked.dataset.msHasSubmenu;
+            }
+            delete versionColumn.dataset.msOsdSig;
+        }
+    }
+
+    function createOsdSourceChoiceButton(panel, itemId, vid, opt, isActive) {
+        const labelText = opt.Label || opt.Key || opt.Id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'msOsdSourceChoice';
+        btn.dataset.msVersionId = vid;
+        btn.dataset.msSourceId = opt.Id;
+        btn.dataset.msSourceKey = opt.Key || '';
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        btn.title = labelText;
+
+        const labelEl = document.createElement('span');
+        labelEl.className = 'msOsdSourceChoiceLabel';
+        labelEl.textContent = labelText;
+
+        const checkEl = document.createElement('span');
+        checkEl.className = 'msOsdSourceChoiceCheck material-icons check';
+        checkEl.setAttribute('aria-hidden', 'true');
+
+        btn.append(labelEl, checkEl);
+        btn.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+
+            if (isActive) {
+                closeOsdSubmenu(panel);
+                panel.querySelector('.playbackOptionsClose')?.click();
+                return;
+            }
+
+            selectedByVersion.set(vid, { id: opt.Id, key: opt.Key || '' });
+            setRememberedKey(opt.Key || '');
+
+            const startPositionTicks = getCurrentPlaybackTicks();
+            closeOsdSubmenu(panel);
+            switchOsdPlaybackSource(itemId || vid, vid, startPositionTicks);
+            panel.querySelector('.playbackOptionsClose')?.click();
+        });
+
+        return btn;
+    }
+
+    function cloneVersionInfoNode(versionBtn) {
+        const srcLabel = versionBtn.querySelector('.playbackOptionsChoiceLabel');
+        if (srcLabel) {
+            const clone = srcLabel.cloneNode(true);
+            for (const badge of clone.querySelectorAll('.msOsdVersionMenuBadge')) {
+                badge.remove();
+            }
+            return clone;
+        }
+        const span = document.createElement('span');
+        span.textContent = versionBtn.textContent?.trim() || '';
+        return span;
+    }
+
+    function openOsdSourceSubmenu(panel, versionColumn, versionBtn, itemId, vid, options, activeVersionId, activeSourceId) {
+        ensureOsdStyles();
+        closeOsdSubmenu(panel, false);
+
+        const host = versionColumn || panel.querySelector('section.playbackOptionsColumn[data-group="version"]') || panel;
+        host.classList.add('msOsdVersionColHost');
+
+        const overlay = document.createElement('div');
+        overlay.className = 'msOsdSubmenuOverlay';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-label', '选择播放源');
+
+        const header = document.createElement('button');
+        header.type = 'button';
+        header.className = 'msOsdSubmenuHeader';
+        header.setAttribute('aria-label', '返回版本列表');
+        header.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            closeOsdSubmenu(panel, true);
+            versionBtn.focus();
+        });
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'msOsdSubmenuTitle';
+        titleEl.innerHTML = '<span class="material-icons arrow_back" aria-hidden="true"></span><span>选择播放源</span>';
+
+        const versionInfo = document.createElement('span');
+        versionInfo.className = 'msOsdSubmenuVersionInfo';
+        versionInfo.appendChild(cloneVersionInfoNode(versionBtn));
+
+        header.append(titleEl, versionInfo);
+
+        const list = document.createElement('div');
+        list.className = 'msOsdSubmenuList';
+
+        const fragment = document.createDocumentFragment();
+        let focusTarget = null;
+        for (const opt of options) {
+            const isActive = vid === activeVersionId && opt.Id === activeSourceId;
+            const choiceBtn = createOsdSourceChoiceButton(panel, itemId, vid, opt, isActive);
+            if (isActive && !focusTarget) focusTarget = choiceBtn;
+            fragment.appendChild(choiceBtn);
+        }
+        list.appendChild(fragment);
+
+        overlay.append(header, list);
+        host.appendChild(overlay);
+
+        (focusTarget || list.querySelector('.msOsdSourceChoice') || header)?.focus();
+    }
+
+    function bindOsdPanelInterceptor(panel) {
+        if (boundOsdPanels.has(panel)) return;
+        boundOsdPanels.add(panel);
+
+        panel.addEventListener('click', event => {
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target) return;
+            const versionBtn = target.closest('.playbackOptionsChoice[data-group="version"][data-value]');
+            if (!versionBtn || !panel.contains(versionBtn)) return;
+            if (versionBtn.dataset.msHasSubmenu !== 'true') return;
+
+            const st = osdState.get(panel);
+            if (!st || !st.data || !st.data.Versions) return;
+
+            const vid = normalizeId(versionBtn.dataset.value);
+            const options = vid ? st.data.Versions[vid] : null;
+            if (!Array.isArray(options) || options.length < 2) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+
+            const versionColumn = versionBtn.closest('section.playbackOptionsColumn[data-group="version"]');
+            const { activeVersionId, activeSourceId } = resolveActiveOsdVersionAndSource(st.data);
+            openOsdSourceSubmenu(panel, versionColumn, versionBtn, st.itemId || vid, vid, options, activeVersionId, activeSourceId);
+        }, true);
     }
 
     function renderOsdSources(panel, versionColumn, itemId, data) {
+        bindOsdPanelInterceptor(panel);
+
         if (!data || !data.Versions) {
-            versionColumn.querySelector('.msOsdSourceSection')?.remove();
+            clearOsdSourceRows(panel, versionColumn);
             return;
         }
 
@@ -639,8 +996,8 @@
         const { activeVersionId, activeSourceId } = resolveActiveOsdVersionAndSource(data);
 
         // Highlight the matching native version button when a virtual mirror source is playing.
-        const versionButtons = versionColumn.querySelectorAll('.playbackOptionsChoice[data-group="version"]');
-        const hasPressedVersion = Array.from(versionButtons).some(btn => btn.getAttribute('aria-pressed') === 'true');
+        const versionButtons = Array.from(versionColumn.querySelectorAll('.playbackOptionsChoice[data-group="version"][data-value]'));
+        const hasPressedVersion = versionButtons.some(btn => btn.getAttribute('aria-pressed') === 'true');
         if (!hasPressedVersion && activeVersionId) {
             for (const btn of versionButtons) {
                 if (normalizeId(btn.dataset.value) === activeVersionId) {
@@ -650,90 +1007,136 @@
             }
         }
 
-        const options = activeVersionId ? data.Versions[activeVersionId] : null;
-        if (!Array.isArray(options) || options.length < 2) {
-            versionColumn.querySelector('.msOsdSourceSection')?.remove();
+        // Case 1: Single version with multiple sources -> replace version list with source list + video info header.
+        if (versionButtons.length === 1) {
+            const btn = versionButtons[0];
+            const vid = normalizeId(btn.dataset.value);
+            const options = vid ? data.Versions[vid] : null;
+            if (!Array.isArray(options) || options.length < 2) {
+                clearOsdSourceRows(panel, versionColumn);
+                return;
+            }
+
+            const sig = `single|${vid}|${activeVersionId}|${activeSourceId}|${options.map(o => `${o.Id}:${o.Label}`).join(',')}`;
+            if (versionColumn.dataset.msOsdSig === sig && versionColumn.querySelector('.msOsdSingleVersionView')) {
+                return;
+            }
+
+            ensureOsdStyles();
+            clearOsdSourceRows(panel, versionColumn);
+
+            const listContainer = versionColumn.querySelector('.playbackOptionsList');
+            const anchor = btn.closest('.playbackVersionOption') || btn;
+            anchor.classList.add('msOsdHiddenVersion');
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'msOsdSingleVersionView';
+            wrapper.dataset.msForVersion = vid;
+
+            const infoHeader = document.createElement('div');
+            infoHeader.className = 'msOsdVersionHeader';
+            const meta = document.createElement('div');
+            meta.className = 'msOsdVersionHeaderMeta';
+            meta.innerHTML = '<span class="material-icons video_library" aria-hidden="true"></span><span>视频信息</span>';
+            infoHeader.append(meta, cloneVersionInfoNode(btn));
+
+            const sourceList = document.createElement('div');
+            sourceList.className = 'msOsdSourceList';
+            const fragment = document.createDocumentFragment();
+            for (const opt of options) {
+                const isActive = vid === activeVersionId && opt.Id === activeSourceId;
+                fragment.appendChild(createOsdSourceChoiceButton(panel, itemId, vid, opt, isActive));
+            }
+            sourceList.appendChild(fragment);
+
+            wrapper.append(infoHeader, sourceList);
+            if (listContainer) {
+                listContainer.prepend(wrapper);
+            } else {
+                anchor.after(wrapper);
+            }
+
+            versionColumn.dataset.msOsdSig = sig;
+            return;
+        }
+
+        // Case 2: Multiple versions -> mark versions with >=2 sources to open submenu on click.
+        let hasAnyMulti = false;
+        const multiMeta = [];
+        for (const btn of versionButtons) {
+            const vid = normalizeId(btn.dataset.value);
+            const options = vid ? data.Versions[vid] : null;
+            const isMulti = Array.isArray(options) && options.length >= 2;
+            if (isMulti) {
+                hasAnyMulti = true;
+                multiMeta.push({ btn, vid, options });
+            }
+        }
+
+        if (!hasAnyMulti) {
+            clearOsdSourceRows(panel, versionColumn);
+            return;
+        }
+
+        const sig = `multi|${activeVersionId}|${activeSourceId}|` +
+            multiMeta.map(e => `${e.vid}:${e.options.map(o => `${o.Id}:${o.Label}`).join(',')}`).join(';');
+        if (versionColumn.dataset.msOsdSig === sig && versionColumn.querySelectorAll('.msOsdVersionMenuBadge').length === multiMeta.length) {
             return;
         }
 
         ensureOsdStyles();
-
-        const sig = `${activeVersionId}|${activeSourceId}|${options.map(o => `${o.Id}:${o.Label}`).join(',')}`;
-        let section = versionColumn.querySelector('.msOsdSourceSection');
-        if (section && section.dataset.msSig === sig) {
-            return;
+        for (const el of versionColumn.querySelectorAll('.msOsdSourceRow, .msOsdSingleVersionView, .msOsdVersionMenuBadge')) {
+            el.remove();
+        }
+        for (const hidden of versionColumn.querySelectorAll('.msOsdHiddenVersion')) {
+            hidden.classList.remove('msOsdHiddenVersion');
+        }
+        for (const marked of versionColumn.querySelectorAll('.msOsdVersionHasMenu')) {
+            marked.classList.remove('msOsdVersionHasMenu');
+            delete marked.dataset.msHasSubmenu;
         }
 
-        if (!section) {
-            section = document.createElement('div');
-            section.className = 'msOsdSourceSection';
+        for (const { btn, vid, options } of multiMeta) {
+            btn.classList.add('msOsdVersionHasMenu');
+            btn.dataset.msHasSubmenu = 'true';
 
-            const heading = document.createElement('h3');
-            heading.className = 'playbackOptionsGroupLabel msOsdSourceHeading';
-            heading.innerHTML = '<span class="material-icons cloud_queue" aria-hidden="true"></span><span>播放源</span>';
+            const activeOpt = vid === activeVersionId
+                ? options.find(o => o.Id === activeSourceId)
+                : null;
+            const badge = document.createElement('span');
+            badge.className = 'msOsdVersionMenuBadge';
+            const badgeText = document.createElement('span');
+            badgeText.textContent = activeOpt
+                ? `${activeOpt.Label || activeOpt.Key} · 共 ${options.length} 源`
+                : `选择播放源 (${options.length})`;
+            const chevron = document.createElement('span');
+            chevron.className = 'material-icons chevron_right';
+            chevron.setAttribute('aria-hidden', 'true');
+            badge.append(badgeText, chevron);
 
-            const list = document.createElement('div');
-            list.className = 'playbackOptionsList msOsdSourceList';
-
-            section.append(heading, list);
-            versionColumn.append(section);
+            const labelHost = btn.querySelector('.playbackOptionsChoiceLabel');
+            if (labelHost) {
+                labelHost.appendChild(badge);
+            } else {
+                btn.appendChild(badge);
+            }
         }
 
-        const listEl = section.querySelector('.msOsdSourceList');
-        if (!listEl) return;
-
-        const fragment = document.createDocumentFragment();
-        for (const opt of options) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'playbackOptionsChoice msOsdSourceChoice';
-            btn.dataset.msVersionId = activeVersionId;
-            btn.dataset.msSourceId = opt.Id;
-            btn.dataset.msSourceKey = opt.Key || '';
-            btn.setAttribute('aria-pressed', opt.Id === activeSourceId ? 'true' : 'false');
-
-            const labelEl = document.createElement('span');
-            labelEl.className = 'playbackOptionsChoiceLabel';
-            labelEl.textContent = opt.Label || opt.Key || opt.Id;
-
-            const checkEl = document.createElement('span');
-            checkEl.className = 'playbackOptionsChoiceCheck material-icons check';
-            checkEl.setAttribute('aria-hidden', 'true');
-
-            btn.append(labelEl, checkEl);
-            btn.addEventListener('click', event => {
-                event.preventDefault();
-                event.stopPropagation();
-
-                if (opt.Id === activeSourceId) {
-                    panel.querySelector('.playbackOptionsClose')?.click();
-                    return;
-                }
-
-                selectedByVersion.set(activeVersionId, { id: opt.Id, key: opt.Key || '' });
-                setRememberedKey(opt.Key || '');
-
-                const startPositionTicks = getCurrentPlaybackTicks();
-                switchOsdPlaybackSource(itemId || activeVersionId, activeVersionId, startPositionTicks);
-                panel.querySelector('.playbackOptionsClose')?.click();
-            });
-
-            fragment.appendChild(btn);
-        }
-
-        listEl.replaceChildren(fragment);
-        section.dataset.msSig = sig;
+        versionColumn.dataset.msOsdSig = sig;
     }
 
     function syncOsdPanel(panel) {
-        if (!panel || panel.classList.contains('hide')) return;
+        if (!panel || panel.classList.contains('hide')) {
+            closeOsdSubmenu(panel);
+            return;
+        }
         const versionColumn = panel.querySelector('section.playbackOptionsColumn[data-group="version"]');
         if (!versionColumn) return;
 
         const fallbackBtn = versionColumn.querySelector('.playbackOptionsChoice[data-group="version"][data-value]');
         const itemId = nowPlaying.itemId || normalizeId(fallbackBtn?.dataset.value || '');
         if (!itemId) {
-            versionColumn.querySelector('.msOsdSourceSection')?.remove();
+            clearOsdSourceRows(panel, versionColumn);
             return;
         }
 
@@ -779,16 +1182,26 @@
     }
 
     function scanVisibleOsdPanels() {
-        const panels = document.querySelectorAll('.playbackOptionsPanel:not(.hide)');
-        for (const panel of panels) {
-            syncOsdPanel(panel);
+        const allPanels = document.querySelectorAll('.playbackOptionsPanel');
+        for (const panel of allPanels) {
+            if (panel.classList.contains('hide')) {
+                closeOsdSubmenu(panel);
+            } else {
+                syncOsdPanel(panel);
+            }
         }
     }
 
     function scanVisibleDetailPages() {
-        const pages = document.querySelectorAll('.itemDetailPage:not(.hide)');
-        for (const page of pages) {
-            syncDetailPage(page);
+        syncWebSourcePreference();
+        const sheets = document.querySelectorAll('.itemDetailPage.itemDetailSheet:not(.hide):not(.view-preparing)');
+        if (sheets.length > 0) {
+            syncDetailPage(sheets[sheets.length - 1]);
+            return;
+        }
+        const pages = document.querySelectorAll('.itemDetailPage:not(.hide):not(.view-preparing)');
+        if (pages.length > 0) {
+            syncDetailPage(pages[pages.length - 1]);
         }
     }
 
@@ -806,11 +1219,27 @@
     const observer = new MutationObserver(records => {
         const onlySelf = records.every(rec => {
             const target = rec.target instanceof Element ? rec.target : rec.target?.parentElement;
-            return target && (target.closest('.selectMirrorSourceContainer') || target.closest('.msOsdSourceSection'));
+            return target && (
+                target.closest('.selectMirrorSourceContainer')
+                || target.closest('.msOsdSourceSection')
+                || target.closest('.msOsdSourceRow')
+                || target.closest('.msOsdSingleVersionView')
+                || target.closest('.msOsdSubmenuOverlay')
+                || target.closest('.msOsdVersionMenuBadge')
+            );
         });
         if (onlySelf) return;
         scheduleScan();
     });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' && event.key !== 'BrowserBack') return;
+        const overlay = document.querySelector('.playbackOptionsPanel:not(.hide) .msOsdSubmenuOverlay');
+        if (!overlay) return;
+        const panel = overlay.closest('.playbackOptionsPanel');
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeOsdSubmenu(panel, true);
+    }, true);
     if (document.documentElement) {
         observer.observe(document.documentElement, {
             childList: true,
@@ -820,6 +1249,7 @@
         });
     }
 
+    window.addEventListener('storage', scheduleScan);
     window.addEventListener('hashchange', () => {
         itemCache.clear();
         scheduleScan();
