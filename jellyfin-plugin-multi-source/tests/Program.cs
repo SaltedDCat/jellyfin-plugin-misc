@@ -421,6 +421,30 @@ void AssertEqual<T>(T expected, T actual, string message)
     }
 }
 
+{
+    Jellyfin.Database.Implementations.Entities.UserData History(int count, bool favorite, int day, int position) =>
+        new() { ItemId = Guid.NewGuid(), UserId = Guid.Empty, CustomDataKey = "test", User = null, Item = null, PlayCount = count, IsFavorite = favorite,
+            LastPlayedDate = new DateTime(2026, 1, day), PlaybackPositionTicks = position };
+    var current = History(2, false, 5, 123);
+    var oldData = History(6, true, 1, 999);
+    oldData.Rating = 8;
+    Assert(HistoryMigration.Merge([current, oldData], [current]), "merge history");
+    Assert(current.PlayCount == 6 && current.IsFavorite && current.PlaybackPositionTicks == 123 &&
+        current.Rating == 8, "keep max plays, favorite and newest resume");
+    oldData.Rating = 6;
+    Assert(!HistoryMigration.Merge([current, oldData], [current]) && current.Rating == 8, "protect conflicting ratings");
+    oldData.Rating = null;
+    oldData.Likes = false;
+    current.Likes = true;
+    Assert(!HistoryMigration.Merge([current, oldData], [current]), "protect conflicting likes");
+    oldData.Likes = null;
+    oldData.LastPlayedDate = new DateTime(2026, 2, 1);
+    oldData.Played = true;
+    oldData.PlaybackPositionTicks = 0;
+    Assert(HistoryMigration.Merge([current, oldData], [current]) && current.Played &&
+        current.PlaybackPositionTicks == 0, "finished playback supersedes old progress");
+}
+
 if (failures > 0)
 {
     Console.Error.WriteLine($"Total failures: {failures}");

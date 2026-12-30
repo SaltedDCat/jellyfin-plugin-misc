@@ -69,6 +69,63 @@ public sealed class MissingVideoController(NstrmIndexService index, IDbContextFa
         return Ok(targets.Select(t => Review(db, t, issues)).ToArray());
     }
 
+    private async Task<bool> VerifiedBackup(DateTimeOffset date)
+    {
+        var archives = await backups.EnumerateBackups().ConfigureAwait(false);
+        return archives.Any(b => b.Options.Database && b.DateCreated == date &&
+            b.DateCreated >= DateTimeOffset.UtcNow.AddHours(-2));
+    }
+
+    [HttpPost("Migrate")]
+    public async Task<IActionResult> Migrate([FromBody] MigrationRequest request, [FromQuery] DateTimeOffset backupDate,
+        CancellationToken token, [FromQuery] bool apply = false)
+    {
+        await Gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (apply && !await VerifiedBackup(backupDate).ConfigureAwait(false)) return Conflict("Backup required");
+            if (library.IsScanRunning || index.GetStatus().IsScanning) return Conflict("Scan running");
+            using var db = factory.CreateDbContext();
+            using var transaction = db.Database.BeginTransaction();
+            var from = request.Source.ItemId;
+            var to = request.DestinationId;
+            var review = Review(db, request.Source, index.GetIssues());
+            if (!review.ConfirmedMissing || from == to ||
+                library.GetItemById(to) is not MediaBrowser.Controller.Entities.Movies.Movie movie ||
+                !System.IO.File.Exists(movie.Path) || !db.BaseItems.Any(v => v.Id == to && v.Path == movie.Path))
+                return Conflict("Expected a missing source and a live movie");
+
+            var providers = db.BaseItemProviders.Where(p => p.ItemId == from || p.ItemId == to).ToArray()
+                .Where(p => p.ProviderId.Equals("Tmdb", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (providers.Select(p => p.ItemId).Distinct().Count() != 2 ||
+                providers.Select(p => p.ProviderValue).Distinct().Count() != 1 ||
+                !int.TryParse(providers[0].ProviderValue, out var tmdb) || tmdb <= 0)
+                return Conflict("Movie IDs differ");
+
+            var parents = db.LinkedChildren.Where(l => l.ChildId == from && l.ChildType == LinkedChildType.Manual)
+                .Select(l => l.ParentId).Distinct().ToArray();
+            var types = parents.Select(id => library.GetItemById(id)?.GetType().Name).ToArray();
+            if (parents.Length != review.ManualLinks || types.Any(t => t is not ("BoxSet" or "Playlist")))
+                return Conflict("Unresolved link");
+            if (!HistoryMigration.Transfer(db, from, to, movie.GetUserDataKeys(), apply, out var count))
+                return Conflict("User data conflict");
+            transaction.Commit();
+            if (apply && parents.Length > 0)
+            {
+                await library.RerouteLinkedChildReferencesAsync(from, to).ConfigureAwait(false);
+                if (parents.Any(parent => !db.LinkedChildren.Any(l => l.ParentId == parent &&
+                    l.ChildId == to && l.ChildType == LinkedChildType.Manual)))
+                    return Conflict("Verify manual references before removing");
+            }
+
+            return Ok(new { Applied = apply, Tmdb = tmdb, UserRows = count, ParentTypes = types });
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
     [HttpPost("Remove")]
     public async Task<IActionResult> Remove([FromBody] MissingTarget[] targets, [FromQuery] DateTimeOffset backupDate,
         CancellationToken token)
@@ -78,9 +135,7 @@ public sealed class MissingVideoController(NstrmIndexService index, IDbContextFa
         await Gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            var archives = await backups.EnumerateBackups().ConfigureAwait(false);
-            if (!archives.Any(b => b.Options.Database && b.DateCreated == backupDate &&
-                b.DateCreated >= DateTimeOffset.UtcNow.AddHours(-2))) return Conflict("Recent database backup required");
+            if (!await VerifiedBackup(backupDate).ConfigureAwait(false)) return Conflict("Recent database backup required");
             using var db = factory.CreateDbContext();
             var issues = index.GetIssues();
             var reviews = targets.Select(t => Review(db, t, issues)).ToArray();

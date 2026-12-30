@@ -106,3 +106,4 @@ node jellyfin-plugin-multi-source/scripts/build-web.mjs --copy-to ../jellyfin-we
 - `GET /MultiSource/Admin/Diagnostics` 返回缺失视频、重复路径、目录失败及未索引镜像详情。
 - `POST /MultiSource/Admin/Missing/Review` 接受 1 至 100 个包含 `ItemId` 与完整 `Path` 的对象组成的数组。先核对挂载状态、原片去向、主版本和关联，遇到存储离线应先恢复存储。
 - `POST /MultiSource/Admin/Missing/Remove?backupDate=...` 使用相同数组与最近两小时内的数据库备份时间（URL 编码的 `DateCreated`）。仅在确认记录已淘汰且检查备份后使用。服务端逐项复查目录、数据库路径、依赖项、用户数据和手动引用。任一项未通过则整批拒绝。该操作通过 Jellyfin 持久化服务移除数据库记录及其版本关联，不调用媒体文件删除接口。成功后重启 Jellyfin 并执行多源全量扫描以刷新缓存。
+- `POST /MultiSource/Admin/Missing/Migrate` 接收 `Source`（含 `ItemId` 和 `Path`）及 `DestinationId`。默认只预检，显式指定 `apply=true` 和上面的 `backupDate` 才迁移。限失效记录与相同 TMDb 编号的现存电影。按用户合并收藏、最高播放次数、最近进度，评分或喜好冲突时保留原数据。只转移已确认的合集与播放列表引用。用户数据在事务内回读验证，手动引用随后通过 Jellyfin 服务迁移。发生中断时请重新预检。迁移后仍需独立复核并执行 Remove，最后重启并重扫。
