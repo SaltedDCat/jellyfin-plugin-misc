@@ -47,6 +47,14 @@
                         <div class="ms-stat-label">最近扫描时间</div>
                         <div class="ms-stat-value" id="msStatLastScan" style="font-size: 1em;">-</div>
                     </div>
+                    <div class="ms-stat-card">
+                        <div class="ms-stat-label">缺失的视频候选</div>
+                        <div class="ms-stat-value" id="msStatMissingVideos">-</div>
+                    </div>
+                    <div class="ms-stat-card">
+                        <div class="ms-stat-label">未索引镜像（含读取或解析失败）</div>
+                        <div class="ms-stat-value" id="msStatUnindexedMirrors">-</div>
+                    </div>
                 </div>
                 <div class="ms-actions">
                     <button is="emby-button" type="button" class="raised button-accent" id="msBtnScan"><span>立即扫描镜像文件</span></button>
@@ -198,6 +206,8 @@
                     page.querySelector('#msStatVersions').textContent = status.VersionsWithMirrors ?? status.versionsWithMirrors ?? 0;
                     page.querySelector('#msStatMirrors').textContent = status.TotalMirrors ?? status.totalMirrors ?? 0;
                     page.querySelector('#msStatDirs').textContent = status.TrackedDirectories ?? status.trackedDirectories ?? 0;
+                    page.querySelector('#msStatMissingVideos').textContent = status.MissingVideos ?? status.missingVideos ?? 0;
+                    page.querySelector('#msStatUnindexedMirrors').textContent = status.UnindexedMirrors ?? status.unindexedMirrors ?? 0;
                     page.querySelector('#msStatLastScan').textContent = formatTime(status.LastScanUtc || status.lastScanUtc);
                 }).catch(function () {
                     page.querySelector('#msScanMessage').textContent = '获取状态失败';

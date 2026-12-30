@@ -62,6 +62,8 @@ public sealed class AdminStatusDto
     public bool IsScanning { get; set; }
     public int VersionsWithMirrors { get; set; }
     public int TotalMirrors { get; set; }
+    public int MissingVideos { get; set; }
+    public int UnindexedMirrors { get; set; }
     public int TrackedDirectories { get; set; }
     public DateTime? LastScanUtc { get; set; }
     public ScanSummaryDto? LastScanSummary { get; set; }

@@ -130,6 +130,68 @@ public sealed class NstrmIndexService
         _snapshot = next;
     }
 
+    private Dictionary<string, List<VideoFileDescriptor>> ReadInventory(IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var videosByDir = new Dictionary<string, List<VideoFileDescriptor>>(StringComparer.Ordinal);
+
+        var query = new InternalItemsQuery
+        {
+            Recursive = true,
+            MediaTypes = [MediaType.Video],
+            IncludeAlternateVersions = true,
+            IncludeOwnedItems = true,
+            GroupByPresentationUniqueKey = false,
+            Limit = 256
+        };
+
+        var offset = 0;
+        var total = 0;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            query.StartIndex = offset;
+            var page = _library.QueryItems(query);
+            if (offset == 0)
+            {
+                total = page.TotalRecordCount;
+                query.EnableTotalRecordCount = false;
+            }
+
+            foreach (var item in page.Items)
+            {
+                if (item is not Video video || string.IsNullOrWhiteSpace(video.Path))
+                {
+                    continue;
+                }
+
+                var dir = GetDirectorySafe(video.Path);
+                if (string.IsNullOrEmpty(dir))
+                {
+                    continue;
+                }
+
+                if (!videosByDir.TryGetValue(dir, out var list))
+                {
+                    list = [];
+                    videosByDir[dir] = list;
+                }
+
+                list.Add(new VideoFileDescriptor(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path)));
+            }
+
+            offset += page.Items.Count;
+            if (page.Items.Count < query.Limit)
+            {
+                break;
+            }
+
+            progress?.Report(50d * offset / Math.Max(offset, total));
+        }
+
+        return videosByDir;
+    }
+
     public async Task<ScanSummaryDto> ScanAllAsync(IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         await _scanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -138,63 +200,8 @@ public sealed class NstrmIndexService
         {
             var config = Plugin.Settings;
             var extensions = NstrmParser.ParseExtensions(config.Extensions);
-            var videosByDir = new Dictionary<string, List<VideoFileDescriptor>>(StringComparer.Ordinal);
-
-            var query = new InternalItemsQuery
-            {
-                Recursive = true,
-                MediaTypes = [MediaType.Video],
-                IncludeAlternateVersions = true,
-                IncludeOwnedItems = true,
-                GroupByPresentationUniqueKey = false,
-                Limit = 256
-            };
-
-            var offset = 0;
-            var total = 0;
-            var videoCount = 0;
-            while (true)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                query.StartIndex = offset;
-                var page = _library.QueryItems(query);
-                if (offset == 0)
-                {
-                    total = page.TotalRecordCount;
-                    query.EnableTotalRecordCount = false;
-                }
-
-                foreach (var item in page.Items)
-                {
-                    if (item is not Video video || string.IsNullOrWhiteSpace(video.Path))
-                    {
-                        continue;
-                    }
-
-                    var dir = GetDirectorySafe(video.Path);
-                    if (string.IsNullOrEmpty(dir))
-                    {
-                        continue;
-                    }
-
-                    if (!videosByDir.TryGetValue(dir, out var list))
-                    {
-                        list = [];
-                        videosByDir[dir] = list;
-                    }
-
-                    list.Add(new VideoFileDescriptor(video.Id, video.Path, video.Name ?? Path.GetFileName(video.Path)));
-                    videoCount++;
-                }
-
-                offset += page.Items.Count;
-                if (page.Items.Count < query.Limit)
-                {
-                    break;
-                }
-
-                progress?.Report(50d * offset / Math.Max(offset, total));
-            }
+            var videosByDir = ReadInventory(progress, cancellationToken);
+            var videoCount = videosByDir.Values.Sum(v => v.Count);
 
             var changes = new Dictionary<string, DirectoryIndex?>(StringComparer.Ordinal);
             var errors = 0;
@@ -250,7 +257,8 @@ public sealed class NstrmIndexService
     }
 
     internal async Task UpdateAsync(IReadOnlyDictionary<Guid, VideoFileDescriptor?> updates, CancellationToken token,
-        IProgress<double>? postScanProgress = null)
+        IProgress<double>? postScanProgress = null,
+        Dictionary<string, List<VideoFileDescriptor>>? inventory = null)
     {
         await _scanLock.WaitAsync(token).ConfigureAwait(false);
         try
@@ -281,16 +289,28 @@ public sealed class NstrmIndexService
             // Jellyfin may ignore sidecar-only changes. Check timestamps only after library scans.
             if (postScanProgress is not null)
             {
+                // Refresh ownership even when a removal event was lost or the directory timestamp was preserved.
+                inventory ??= ReadInventory(null, token);
+                foreach (var (dir, videos) in inventory)
+                {
+                    if (!_snapshot.Directories.ContainsKey(dir)) affected[dir] = videos;
+                }
+
                 var checkedCount = 0;
                 foreach (var (dir, row) in _snapshot.Directories)
                 {
                     token.ThrowIfCancellationRequested();
+                    var current = inventory.GetValueOrDefault(dir) ?? [];
                     try
                     {
-                        if (Directory.GetLastWriteTimeUtc(dir) != row.ModifiedUtc ||
+                        if (current.Count == 0 || current.Count != row.Videos.Count ||
+                            !current.ToHashSet().SetEquals(row.Videos) ||
+                            row.MissingVideos > 0 ||
+                            current.Any(v => v.Path.EndsWith(".strm", StringComparison.OrdinalIgnoreCase) && !File.Exists(v.Path)) ||
+                            Directory.GetLastWriteTimeUtc(dir) != row.ModifiedUtc ||
                             row.Mirrors.Any(m => !File.Exists(m.FilePath) || File.GetLastWriteTimeUtc(m.FilePath) > row.ScannedUtc))
                         {
-                            GetVideos(dir);
+                            affected[dir] = current;
                         }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -333,16 +353,20 @@ public sealed class NstrmIndexService
         var started = DateTime.UtcNow;
         var mtimeUtc = Directory.GetLastWriteTimeUtc(dir);
         var mirrorFiles = new List<string>();
+        var files = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))
         {
+            files.Add(file);
             if (NstrmParser.IsMatchingExtension(file, extensions, out _))
             {
                 mirrorFiles.Add(file);
             }
         }
 
-        return new(mtimeUtc, started, videos,
-            NstrmParser.MatchDirectoryMirrors(videos, mirrorFiles, extensions, config));
+        // Keep the inventory for recovery when a missing file reappears, but never let it win a prefix match.
+        var present = videos.Where(v => files.Contains(v.Path) || Directory.Exists(v.Path)).ToList();
+        var mirrors = NstrmParser.MatchDirectoryMirrors(present, mirrorFiles, extensions, config);
+        return new(mtimeUtc, started, videos, mirrors, videos.Count - present.Count, mirrorFiles.Count - mirrors.Count);
     }
 
     public IReadOnlyList<MirrorSourceEntry> GetMirrorsForVersion(Guid versionId)
@@ -506,6 +530,8 @@ public sealed class NstrmIndexService
         IsScanning = _isScanning,
         VersionsWithMirrors = _snapshot.Versions.Count,
         TotalMirrors = _snapshot.Sources.Count,
+        MissingVideos = _snapshot.Directories.Values.Sum(row => row.MissingVideos),
+        UnindexedMirrors = _snapshot.Directories.Values.Sum(row => row.UnindexedMirrors),
         TrackedDirectories = _snapshot.Directories.Count,
         LastScanUtc = _lastScanUtc,
         LastScanSummary = _lastScanSummary

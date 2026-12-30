@@ -300,6 +300,9 @@ void AssertEqual<T>(T expected, T actual, string message)
         var dir = Directory.CreateDirectory(Path.Combine(root, "season")).FullName;
         var first = new VideoFileDescriptor(Guid.NewGuid(), Path.Combine(dir, "E01.mkv"), "E01");
         var second = new VideoFileDescriptor(Guid.NewGuid(), Path.Combine(dir, "E02.mkv"), "E02");
+        File.WriteAllText(first.Path, "");
+        File.WriteAllText(second.Path, "");
+        var inventory = new Dictionary<string, List<VideoFileDescriptor>> { [dir] = [first, second] };
         var file = Path.Combine(dir, "E01.115.nstrm");
         File.WriteAllText(file, "https://example.com/video");
         NstrmIndexService OpenIndex() => new(null!, root, null!, NullLogger<NstrmIndexService>.Instance);
@@ -328,16 +331,17 @@ void AssertEqual<T>(T expected, T actual, string message)
         AssertEqual(sourceId, index.ResolvePlaybackTarget(first.Id, sourceId, null, null, new())?.SourceId,
             "playback uses memory without rescanning deleted file");
         Assert(index.ResolvePlaybackTarget(second.Id, null, null, null, new()) is null, "local-only lookup");
-        await new NstrmPostScanTask(index).Run(new Progress<double>(), default);
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?>(), default, new Progress<double>(), inventory);
         Assert(!index.TryGetMirrorBySourceId(sourceId, out _), "post-scan discovers sidecar deletion");
         File.WriteAllText(file, "https://example.com/new");
         Directory.SetLastWriteTimeUtc(dir, DateTime.UtcNow.AddSeconds(-10));
-        await new NstrmPostScanTask(index).Run(new Progress<double>(), default);
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?>(), default, new Progress<double>(), inventory);
         AssertEqual("https://example.com/new", index.GetMirrorsForVersion(first.Id).Single().TargetUrl, "sidecar addition");
         File.Delete(file);
         await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [second.Id] = second }, default);
         Assert(!index.TryGetMirrorBySourceId(sourceId, out _), "remove stale source on sibling event");
         var moved = first with { Path = Path.Combine(root, "E01.mkv") };
+        File.Move(first.Path, moved.Path);
         File.WriteAllText(Path.Combine(root, "E01.115.nstrm"), "https://example.com/moved");
         await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [first.Id] = moved }, default);
         AssertEqual(second.Id, store.Load().Directories[dir].Videos.Single().Id, "move removes old path");
@@ -347,6 +351,34 @@ void AssertEqual<T>(T expected, T actual, string message)
         index.Load();
         AssertEqual(1, index.GetStatus().TrackedDirectories, "drop empty directory");
         AssertEqual(0, index.GetStatus().TotalMirrors, "deletion survives restart");
+        // Both old STRMs disappear without ItemRemoved. A delayed update must not reclaim either mirror.
+        File.Move(moved.Path, first.Path);
+        var old = new[] { first, second }.Select(v => v with
+        {
+            Id = Guid.NewGuid(), Path = Path.ChangeExtension(v.Path, "strm115.strm")
+        }).ToArray();
+        foreach (var video in old) File.WriteAllText(video.Path, "https://example.com/115");
+        await index.UpdateAsync(old.Append(first).ToDictionary(v => v.Id, v => (VideoFileDescriptor?)v), default);
+        foreach (var video in old) File.Move(video.Path, Path.ChangeExtension(video.Path, "nstrm"));
+        File.WriteAllText(Path.Combine(dir, "E99.nstrm"), "https://example.com/orphan");
+        File.WriteAllText(Path.Combine(dir, "E02.empty.nstrm"), "");
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [first.Id] = first }, default);
+        AssertEqual(2, index.GetStatus().MissingVideos, "missing STRM candidates counted");
+        AssertEqual(2, index.GetStatus().UnindexedMirrors, "orphan and empty sidecars counted");
+        foreach (var video in new[] { first, second })
+            AssertEqual("115", index.GetMirrorsForVersion(video.Id).Single().SourceKey, "renamed mirror follows real video");
+        index = OpenIndex();
+        index.Load();
+        AssertEqual(2, index.GetStatus().MissingVideos, "diagnostics survive restart");
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?>(), default, new Progress<double>(), inventory);
+        AssertEqual(2, store.Load().Directories[dir].Videos.Count, "post-scan reconciles even with unchanged mtime");
+        AssertEqual(0, index.GetStatus().MissingVideos, "removed candidates cleared");
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [old[0].Id] = old[0] }, default);
+        AssertEqual(0, index.GetMirrorsForVersion(old[0].Id).Count, "late update cannot steal mirror");
+        AssertEqual(1, index.GetMirrorsForVersion(first.Id).Count, "original owner survives late update");
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?> { [second.Id] = null }, default);
+        await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?>(), default, new Progress<double>(), inventory);
+        AssertEqual(1, index.GetMirrorsForVersion(second.Id).Count, "reconcile restores missing event");
         try
         {
             store.Save(new(), DateTime.UtcNow, new CancellationToken(true));

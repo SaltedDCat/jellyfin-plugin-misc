@@ -283,18 +283,21 @@
         const versionId = normalizeId(queryMsId || bodyMsId) || routeItemId;
 
         const data = await fetchItemSources(rawItemId);
-        const options = data?.Versions?.[versionId];
+        const effectiveVersionId = data?.Versions?.[versionId]
+            ? versionId
+            : (data?.ItemId && data?.Versions?.[data.ItemId] ? data.ItemId : versionId);
+        const options = data?.Versions?.[effectiveVersionId];
         if (!Array.isArray(options) || options.length < 2) {
             return rawUrl;
         }
 
-        const chosen = resolvePreferredOption(options, versionId, data);
+        const chosen = resolvePreferredOption(options, effectiveVersionId, data);
         if (!chosen || !chosen.Id) {
             return rawUrl;
         }
 
         url.searchParams.set('_msId', chosen.Id);
-        nowPlaying.mediaSourceId = chosen.Id !== 'primary' ? normalizeId(chosen.Id) : versionId;
+        nowPlaying.mediaSourceId = chosen.Id !== 'primary' ? normalizeId(chosen.Id) : effectiveVersionId;
         if (/^https?:\/\//i.test(rawUrl)) {
             return url.toString();
         }
@@ -305,6 +308,18 @@
     const originalXhrOpen = XMLHttpRequest.prototype.open;
     const originalXhrSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader;
     const originalXhrSend = XMLHttpRequest.prototype.send;
+    const originalXhrAbort = XMLHttpRequest.prototype.abort;
+
+    function reopenXhrWithUrl(xhr, nextUrl, savedHeaders) {
+        const args = [xhr.__msMethod, nextUrl, xhr.__msAsync !== false];
+        if (xhr.__msUser !== undefined) args.push(xhr.__msUser);
+        if (xhr.__msPassword !== undefined) args.push(xhr.__msPassword);
+        originalXhrOpen.apply(xhr, args);
+        xhr.__msUrl = nextUrl;
+        for (const [name, value] of savedHeaders) {
+            originalXhrSetRequestHeader.call(xhr, name, value);
+        }
+    }
 
     XMLHttpRequest.prototype.open = function (method, url, async, user, password) {
         this.__msMethod = method;
@@ -313,6 +328,7 @@
         this.__msUser = user;
         this.__msPassword = password;
         this.__msHeaders = [];
+        this.__msAborted = false;
         return originalXhrOpen.apply(this, arguments);
     };
 
@@ -323,28 +339,44 @@
         return originalXhrSetRequestHeader.apply(this, arguments);
     };
 
+    XMLHttpRequest.prototype.abort = function () {
+        this.__msAborted = true;
+        return originalXhrAbort.apply(this, arguments);
+    };
+
     XMLHttpRequest.prototype.send = function (body) {
-        if (typeof this.__msUrl === 'string') {
-            if (SESSION_PLAYING_RE.test(this.__msUrl)) {
-                captureSessionPlaying(this.__msUrl, body);
+        const xhr = this;
+        const sendArgs = arguments;
+        if (typeof xhr.__msUrl === 'string') {
+            if (SESSION_PLAYING_RE.test(xhr.__msUrl)) {
+                captureSessionPlaying(xhr.__msUrl, body);
             }
-            if (PLAYBACK_INFO_RE.test(this.__msUrl)) {
-                const rewritten = rewritePlaybackInfoUrl(this.__msUrl, body);
-                if (rewritten !== this.__msUrl) {
-                    const savedHeaders = Array.isArray(this.__msHeaders) ? this.__msHeaders.slice() : [];
-                    const args = [this.__msMethod, rewritten];
-                    if (arguments.length > 0 || this.__msAsync !== undefined) args.push(this.__msAsync !== false);
-                    if (this.__msUser !== undefined) args.push(this.__msUser);
-                    if (this.__msPassword !== undefined) args.push(this.__msPassword);
-                    originalXhrOpen.apply(this, args);
-                    this.__msUrl = rewritten;
-                    for (const [name, value] of savedHeaders) {
-                        originalXhrSetRequestHeader.call(this, name, value);
-                    }
+            const match = xhr.__msUrl.match(PLAYBACK_INFO_RE);
+            if (match) {
+                const origUrl = xhr.__msUrl;
+                const savedHeaders = Array.isArray(xhr.__msHeaders) ? xhr.__msHeaders.slice() : [];
+                const rewritten = rewritePlaybackInfoUrl(origUrl, body);
+                if (rewritten !== origUrl) {
+                    reopenXhrWithUrl(xhr, rewritten, savedHeaders);
+                } else if (xhr.__msAsync !== false) {
+                    resolvePlaybackInfoUrlAsync(origUrl, body, match[1])
+                        .then(asyncRewritten => {
+                            if (xhr.__msAborted) return;
+                            if (asyncRewritten && asyncRewritten !== origUrl) {
+                                reopenXhrWithUrl(xhr, asyncRewritten, savedHeaders);
+                            }
+                            originalXhrSend.apply(xhr, sendArgs);
+                        })
+                        .catch(() => {
+                            if (!xhr.__msAborted) {
+                                originalXhrSend.apply(xhr, sendArgs);
+                            }
+                        });
+                    return;
                 }
             }
         }
-        return originalXhrSend.apply(this, arguments);
+        return originalXhrSend.apply(xhr, sendArgs);
     };
 
     const originalFetch = typeof window.fetch === 'function' ? window.fetch : null;
