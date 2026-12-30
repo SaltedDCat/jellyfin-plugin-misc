@@ -17,11 +17,94 @@ internal static partial class ScanLogFilter
         "MediaBrowser.Controller.Entities.",
         "MediaBrowser.Controller.Providers.",
         "Emby.Server.Implementations.IO.",
-        "Jellyfin.Server.Implementations.IO."
+        "Jellyfin.Server.Implementations.IO.",
+        "Jellyfin.Server.Implementations.Trickplay."
     ];
+
+    private const string TrickplayCategoryPrefix = "Jellyfin.Server.Implementations.Trickplay.";
 
     [GeneratedRegex(@"^\[(?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{2}:\d{2})?)\]\s+\[(?<lvl>[A-Z]+)\]\s+(?:\[[^\]]*\]\s+)?(?<cat>[^:\s]+):\s?(?<msg>.*)$", RegexOptions.CultureInvariant)]
     private static partial Regex SerilogLineRegex();
+
+    [GeneratedRegex(@"^Creating trickplay files at (?<width>\d+) width, for (?<path>.+?) \[ID: (?<id>[0-9a-fA-F-]+)\]$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrickplayStartedRegex();
+
+    [GeneratedRegex(@"^Finished creation of trickplay files for (?<path>.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrickplayCompletedRegex();
+
+    [GeneratedRegex(@"^Discovered existing trickplay (?<width>\d+) - (?<tw>\d+)x(?<th>\d+) \((?<count>\d+) thumbnails, (?<interval>\d+)ms interval\) for (?<path>.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrickplayDiscoveredRegex();
+
+    [GeneratedRegex(@"^Moved trickplay images for (?<name>.+?) to (?<location>.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrickplayMovedRegex();
+
+    [GeneratedRegex(@"^Removed orphaned trickplay DB entry width=(?<width>\d+) for (?<path>.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrickplayOrphanRemovedRegex();
+
+    internal static bool IsTrickplayCategory(string category) =>
+        !string.IsNullOrWhiteSpace(category) &&
+        category.StartsWith(TrickplayCategoryPrefix, StringComparison.Ordinal);
+
+    internal static bool IsInfoLevel(string level) =>
+        level.ToUpperInvariant() is "INF" or "INFO" or "INFORMATION";
+
+    internal static TrickplayLogEvent? TryParseTrickplayLog(string level, string category, string message)
+    {
+        if (!IsTrickplayCategory(category) || !IsInfoLevel(level) || string.IsNullOrWhiteSpace(message))
+        {
+            return null;
+        }
+
+        var trimmed = message.Trim();
+
+        var started = TrickplayStartedRegex().Match(trimmed);
+        if (started.Success)
+        {
+            var width = int.TryParse(started.Groups["width"].Value, out var w) ? w : (int?)null;
+            var path = started.Groups["path"].Value.Trim();
+            Guid? itemId = Guid.TryParse(started.Groups["id"].Value, out var parsedId) ? parsedId : null;
+            var detail = width.HasValue ? $"开始生成预览图（{width.Value}px）" : "开始生成预览图";
+            return new TrickplayLogEvent("trickplay_started", width, path, itemId, null, detail);
+        }
+
+        var completed = TrickplayCompletedRegex().Match(trimmed);
+        if (completed.Success)
+        {
+            var path = completed.Groups["path"].Value.Trim();
+            return new TrickplayLogEvent("trickplay_completed", null, path, null, null, "预览图生成完成");
+        }
+
+        var discovered = TrickplayDiscoveredRegex().Match(trimmed);
+        if (discovered.Success)
+        {
+            var width = int.TryParse(discovered.Groups["width"].Value, out var w) ? w : (int?)null;
+            var count = discovered.Groups["count"].Value;
+            var interval = discovered.Groups["interval"].Value;
+            var path = discovered.Groups["path"].Value.Trim();
+            var widthText = width.HasValue ? $"{width.Value}px，" : string.Empty;
+            var detail = $"发现已有预览图（{widthText}{count} 张，间隔 {interval}ms）";
+            return new TrickplayLogEvent("trickplay_info", width, path, null, null, detail);
+        }
+
+        var moved = TrickplayMovedRegex().Match(trimmed);
+        if (moved.Success)
+        {
+            var name = moved.Groups["name"].Value.Trim();
+            var location = moved.Groups["location"].Value.Trim();
+            return new TrickplayLogEvent("trickplay_info", null, location, null, name, $"已迁移预览图至 {location}");
+        }
+
+        var orphan = TrickplayOrphanRemovedRegex().Match(trimmed);
+        if (orphan.Success)
+        {
+            var width = int.TryParse(orphan.Groups["width"].Value, out var w) ? w : (int?)null;
+            var path = orphan.Groups["path"].Value.Trim();
+            var detail = width.HasValue ? $"移除孤立预览图记录（{width.Value}px）" : "移除孤立预览图记录";
+            return new TrickplayLogEvent("trickplay_info", width, path, null, null, detail);
+        }
+
+        return null;
+    }
 
     internal static string NormalizeLevel(string level)
     {
@@ -110,8 +193,9 @@ internal sealed class ScanLogProvider(ScanStateStore store) : ILoggerProvider
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) =>
-            logLevel >= LogLevel.Warning &&
-            !category.StartsWith("Jellyfin.Plugin.ScanMonitor", StringComparison.Ordinal);
+            !category.StartsWith("Jellyfin.Plugin.ScanMonitor", StringComparison.Ordinal) &&
+            (logLevel >= LogLevel.Warning ||
+             (logLevel == LogLevel.Information && ScanLogFilter.IsTrickplayCategory(category)));
 
         public void Log<TState>(
             LogLevel logLevel,
@@ -120,7 +204,29 @@ internal sealed class ScanLogProvider(ScanStateStore store) : ILoggerProvider
             Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (!Plugin.Settings.CaptureLogs || logLevel < LogLevel.Warning)
+            if (!Plugin.Settings.CaptureLogs)
+            {
+                return;
+            }
+
+            if (logLevel == LogLevel.Information)
+            {
+                if (!ScanLogFilter.IsTrickplayCategory(category))
+                {
+                    return;
+                }
+
+                var infoMessage = formatter(state, exception);
+                var trickplayEvent = ScanLogFilter.TryParseTrickplayLog("Information", category, infoMessage);
+                if (trickplayEvent is not null)
+                {
+                    store.RecordTrickplayLog(DateTime.UtcNow, trickplayEvent);
+                }
+
+                return;
+            }
+
+            if (logLevel < LogLevel.Warning)
             {
                 return;
             }
@@ -232,6 +338,17 @@ internal sealed class LogFileTailer(string logDirectory, ScanStateStore store)
                 var parsed = ScanLogFilter.ParseSerilogLine(line);
                 if (parsed is not { } item)
                 {
+                    continue;
+                }
+
+                var trickplayEvent = ScanLogFilter.TryParseTrickplayLog(item.Level, item.Category, item.Message);
+                if (trickplayEvent is not null)
+                {
+                    if (store.RecordTrickplayLog(item.TimestampUtc, trickplayEvent))
+                    {
+                        recorded++;
+                    }
+
                     continue;
                 }
 

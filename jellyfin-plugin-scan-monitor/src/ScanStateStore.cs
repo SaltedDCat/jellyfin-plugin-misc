@@ -13,12 +13,19 @@ public sealed class ScanStateStore
     private static readonly TimeSpan StateBroadcastThrottle = TimeSpan.FromMilliseconds(200);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    private const string TrickplayManagerCategory = "Jellyfin.Server.Implementations.Trickplay.TrickplayManager";
+    private const string TrickplayCategoryPrefix = "Jellyfin.Server.Implementations.Trickplay.";
+    private const string RefreshTrickplayKey = "RefreshTrickplayImages";
+
     private readonly Lock _gate = new();
     private readonly int? _maxEntriesOverride;
     private readonly LinkedList<ScanEntry> _entries = new();
     private readonly Dictionary<Guid, ActiveRefreshInfo> _activeRefreshes = new();
+    private readonly Dictionary<string, ActiveRefreshInfo> _activeTrickplay = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Level, string Category, string Message), DateTime> _recentLogs = new();
+    private readonly Dictionary<(string EventType, string Path, int? Width), DateTime> _recentTrickplayEvents = new();
     private readonly ConcurrentDictionary<Guid, Channel<SseMessage>> _subscribers = new();
+    private Func<Guid?, string, (Guid Id, string Name, string Path, string ItemType, string LibraryName)>? _itemResolver;
 
     private long _seq;
     private long _added;
@@ -26,6 +33,8 @@ public sealed class ScanStateStore
     private long _removed;
     private long _refreshStarted;
     private long _refreshCompleted;
+    private long _trickplayStarted;
+    private long _trickplayCompleted;
     private long _warnings;
     private long _errors;
     private DateTime _lastStateBroadcastUtc = DateTime.MinValue;
@@ -33,6 +42,16 @@ public sealed class ScanStateStore
         IsScanRunning: false,
         TaskName: null,
         TaskKey: null,
+        State: "Idle",
+        Progress: null,
+        StartedUtc: null,
+        LastCompletedUtc: null,
+        LastResultStatus: null,
+        LastErrorMessage: null);
+    private TaskStatusSnapshot _trickplayTaskStatus = new(
+        IsScanRunning: false,
+        TaskName: null,
+        TaskKey: RefreshTrickplayKey,
         State: "Idle",
         Progress: null,
         StartedUtc: null,
@@ -49,13 +68,25 @@ public sealed class ScanStateStore
         _maxEntriesOverride = maxEntriesOverride;
     }
 
+    internal void SetItemResolver(
+        Func<Guid?, string, (Guid Id, string Name, string Path, string ItemType, string LibraryName)>? resolver)
+    {
+        lock (_gate)
+        {
+            _itemResolver = resolver;
+        }
+    }
+
     public bool HasActiveWork
     {
         get
         {
             lock (_gate)
             {
-                return _taskStatus.IsScanRunning || _activeRefreshes.Count > 0;
+                return _taskStatus.IsScanRunning ||
+                       _trickplayTaskStatus.IsScanRunning ||
+                       _activeRefreshes.Count > 0 ||
+                       _activeTrickplay.Count > 0;
             }
         }
     }
@@ -275,6 +306,279 @@ public sealed class ScanStateStore
         }
     }
 
+    internal void UpdateTrickplayTaskStatus(
+        TaskStatusSnapshot status,
+        bool recordEntry = false,
+        string? entryDetail = null,
+        bool forceBroadcast = true)
+    {
+        ScanEntry? entry = null;
+        string? stateJson;
+        lock (_gate)
+        {
+            _trickplayTaskStatus = status;
+            if (recordEntry && !string.IsNullOrWhiteSpace(entryDetail))
+            {
+                var kind = string.Equals(status.LastResultStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+                    ? "error"
+                    : "task";
+                entry = AppendEntryLocked(
+                    DateTime.UtcNow,
+                    kind,
+                    status.TaskName ?? "生成进度条预览图",
+                    string.Empty,
+                    "ScheduledTask",
+                    string.Empty,
+                    entryDetail,
+                    category: status.TaskKey,
+                    itemId: null);
+            }
+
+            stateJson = BuildThrottledStateJsonLocked(force: forceBroadcast);
+        }
+
+        if (entry is not null)
+        {
+            Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+    }
+
+    internal ScanEntry RecordTaskEntry(string taskName, string taskKey, string detail, bool isError = false)
+    {
+        ScanEntry entry;
+        string? stateJson;
+        lock (_gate)
+        {
+            entry = AppendEntryLocked(
+                DateTime.UtcNow,
+                isError ? "error" : "task",
+                taskName,
+                string.Empty,
+                "ScheduledTask",
+                string.Empty,
+                detail,
+                category: taskKey,
+                itemId: null);
+            stateJson = BuildThrottledStateJsonLocked(force: true);
+        }
+
+        Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return entry;
+    }
+
+    internal bool RecordTrickplayLog(DateTime timestampUtc, TrickplayLogEvent evt)
+    {
+        if (string.IsNullOrWhiteSpace(evt.Path) && string.IsNullOrWhiteSpace(evt.ItemName))
+        {
+            return false;
+        }
+
+        var path = evt.Path ?? string.Empty;
+        var dedupKey = (evt.EventType, path, evt.Width);
+
+        Func<Guid?, string, (Guid Id, string Name, string Path, string ItemType, string LibraryName)>? resolver;
+        lock (_gate)
+        {
+            var now = DateTime.UtcNow;
+            PruneRecentTrickplayEventsLocked(now);
+            if (_recentTrickplayEvents.TryGetValue(dedupKey, out var lastSeen) && now - lastSeen < LogDedupWindow)
+            {
+                return false;
+            }
+
+            _recentTrickplayEvents[dedupKey] = now;
+            resolver = _itemResolver;
+        }
+
+        var resolved = ResolveTrickplayItem(resolver, evt.ItemId, path, evt.ItemName);
+
+        ScanEntry entry;
+        string? stateJson;
+        lock (_gate)
+        {
+            if (evt.EventType == "trickplay_started")
+            {
+                // TrickplayManager uses a single-slot resource pool, so any other active path already finished/failed.
+                if (_activeTrickplay.Count > 0)
+                {
+                    List<string>? stalePaths = null;
+                    foreach (var key in _activeTrickplay.Keys)
+                    {
+                        if (!string.Equals(key, path, StringComparison.OrdinalIgnoreCase))
+                        {
+                            stalePaths ??= [];
+                            stalePaths.Add(key);
+                        }
+                    }
+
+                    if (stalePaths is not null)
+                    {
+                        foreach (var stalePath in stalePaths)
+                        {
+                            _activeTrickplay.Remove(stalePath);
+                        }
+                    }
+                }
+
+                var widthLabel = evt.Width.HasValue ? $"{evt.Width.Value}px" : null;
+                _activeTrickplay[path] = new ActiveRefreshInfo(
+                    resolved.Id,
+                    resolved.Name,
+                    resolved.Path,
+                    resolved.ItemType,
+                    resolved.LibraryName,
+                    Progress: 0,
+                    StartedUtc: timestampUtc,
+                    UpdatedUtc: timestampUtc,
+                    Kind: "trickplay",
+                    Detail: widthLabel);
+                _trickplayStarted++;
+
+                entry = AppendEntryLocked(
+                    timestampUtc,
+                    "trickplay_started",
+                    resolved.Name,
+                    resolved.Path,
+                    resolved.ItemType,
+                    resolved.LibraryName,
+                    evt.Detail,
+                    category: TrickplayManagerCategory,
+                    itemId: resolved.Id == Guid.Empty ? null : resolved.Id);
+                stateJson = BuildThrottledStateJsonLocked(force: true);
+            }
+            else if (evt.EventType == "trickplay_completed")
+            {
+                var detail = evt.Detail;
+                var itemId = resolved.Id;
+                var name = resolved.Name;
+                var itemType = resolved.ItemType;
+                var libraryName = resolved.LibraryName;
+                var resolvedPath = resolved.Path;
+
+                if (_activeTrickplay.Remove(path, out var existing))
+                {
+                    if (existing.ItemId != Guid.Empty) itemId = existing.ItemId;
+                    if (!string.IsNullOrWhiteSpace(existing.Name)) name = existing.Name;
+                    if (!string.IsNullOrWhiteSpace(existing.ItemType)) itemType = existing.ItemType;
+                    if (!string.IsNullOrWhiteSpace(existing.LibraryName)) libraryName = existing.LibraryName;
+                    if (!string.IsNullOrWhiteSpace(existing.Path)) resolvedPath = existing.Path;
+
+                    var elapsed = timestampUtc - existing.StartedUtc;
+                    var widthPart = !string.IsNullOrWhiteSpace(existing.Detail) ? $"{existing.Detail}，" : string.Empty;
+                    detail = elapsed >= TimeSpan.Zero
+                        ? $"预览图生成完成（{widthPart}耗时 {FormatDuration(elapsed)}）"
+                        : !string.IsNullOrWhiteSpace(existing.Detail)
+                            ? $"预览图生成完成（{existing.Detail}）"
+                            : "预览图生成完成";
+                }
+
+                _trickplayCompleted++;
+                entry = AppendEntryLocked(
+                    timestampUtc,
+                    "trickplay_completed",
+                    name,
+                    resolvedPath,
+                    itemType,
+                    libraryName,
+                    detail,
+                    category: TrickplayManagerCategory,
+                    itemId: itemId == Guid.Empty ? null : itemId);
+                stateJson = BuildThrottledStateJsonLocked(force: true);
+            }
+            else
+            {
+                entry = AppendEntryLocked(
+                    timestampUtc,
+                    "trickplay_info",
+                    resolved.Name,
+                    resolved.Path,
+                    resolved.ItemType,
+                    resolved.LibraryName,
+                    evt.Detail,
+                    category: TrickplayManagerCategory,
+                    itemId: resolved.Id == Guid.Empty ? null : resolved.Id);
+                stateJson = BuildThrottledStateJsonLocked(force: false);
+            }
+        }
+
+        Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return true;
+    }
+
+    internal void ClearActiveTrickplay()
+    {
+        string? stateJson = null;
+        lock (_gate)
+        {
+            if (_activeTrickplay.Count == 0)
+            {
+                return;
+            }
+
+            _activeTrickplay.Clear();
+            stateJson = BuildThrottledStateJsonLocked(force: true);
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+    }
+
+    internal int PruneStaleTrickplay(TimeSpan maxAge, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var removed = 0;
+        string? stateJson = null;
+        lock (_gate)
+        {
+            List<string>? stalePaths = null;
+            foreach (var pair in _activeTrickplay)
+            {
+                if (now - pair.Value.StartedUtc > maxAge && now - pair.Value.UpdatedUtc > maxAge)
+                {
+                    stalePaths ??= [];
+                    stalePaths.Add(pair.Key);
+                }
+            }
+
+            if (stalePaths is not null)
+            {
+                foreach (var path in stalePaths)
+                {
+                    if (_activeTrickplay.Remove(path))
+                    {
+                        removed++;
+                    }
+                }
+
+                stateJson = BuildThrottledStateJsonLocked(force: true);
+            }
+        }
+
+        if (stateJson is not null)
+        {
+            Broadcast("state", stateJson);
+        }
+
+        return removed;
+    }
+
     internal bool RecordLog(DateTime timestampUtc, string level, string category, string message)
     {
         var normalized = ScanLogFilter.NormalizeLevel(level);
@@ -307,6 +611,15 @@ public sealed class ScanStateStore
                 _warnings++;
             }
 
+            var clearedTrickplay = false;
+            if (normalized == "error" &&
+                category.StartsWith(TrickplayCategoryPrefix, StringComparison.Ordinal) &&
+                _activeTrickplay.Count > 0)
+            {
+                _activeTrickplay.Clear();
+                clearedTrickplay = true;
+            }
+
             entry = AppendEntryLocked(
                 timestampUtc,
                 normalized,
@@ -317,7 +630,7 @@ public sealed class ScanStateStore
                 trimmedMessage,
                 category: category,
                 itemId: null);
-            stateJson = BuildThrottledStateJsonLocked(force: false);
+            stateJson = BuildThrottledStateJsonLocked(force: clearedTrickplay);
         }
 
         Broadcast("entry", JsonSerializer.Serialize(entry, JsonOptions));
@@ -513,6 +826,14 @@ public sealed class ScanStateStore
                 }
             }
 
+            foreach (var active in _activeTrickplay.Values)
+            {
+                if (!string.IsNullOrWhiteSpace(active.LibraryName))
+                {
+                    libraries.Add(active.LibraryName);
+                }
+            }
+
             var filtered = new List<ScanEntry>(Math.Min(clampedLimit, _entries.Count));
             for (var node = _entries.Last; node is not null; node = node.Previous)
             {
@@ -552,6 +873,7 @@ public sealed class ScanStateStore
             }
 
             var activeList = _activeRefreshes.Values
+                .Concat(_activeTrickplay.Values)
                 .OrderBy(a => a.StartedUtc)
                 .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -563,7 +885,8 @@ public sealed class ScanStateStore
                 Counters: BuildCountersLocked(),
                 ActiveRefreshes: activeList,
                 Entries: filtered,
-                Libraries: libraries.ToArray());
+                Libraries: libraries.ToArray(),
+                TrickplayTask: _trickplayTaskStatus);
         }
     }
 
@@ -574,15 +897,22 @@ public sealed class ScanStateStore
         {
             _entries.Clear();
             _recentLogs.Clear();
+            _recentTrickplayEvents.Clear();
             if (!_taskStatus.IsScanRunning)
             {
                 _activeRefreshes.Clear();
+            }
+            if (!_trickplayTaskStatus.IsScanRunning && !_taskStatus.IsScanRunning)
+            {
+                _activeTrickplay.Clear();
             }
             _added = 0;
             _updated = 0;
             _removed = 0;
             _refreshStarted = 0;
             _refreshCompleted = 0;
+            _trickplayStarted = 0;
+            _trickplayCompleted = 0;
             _warnings = 0;
             _errors = 0;
             resetJson = BuildStatePayloadJsonLocked();
@@ -712,6 +1042,7 @@ public sealed class ScanStateStore
     private string BuildStatePayloadJsonLocked()
     {
         var activeList = _activeRefreshes.Values
+            .Concat(_activeTrickplay.Values)
             .OrderBy(a => a.StartedUtc)
             .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -721,6 +1052,7 @@ public sealed class ScanStateStore
             latestSeq = _seq,
             serverTimeUtc = DateTime.UtcNow,
             task = _taskStatus,
+            trickplayTask = _trickplayTaskStatus,
             counters = BuildCountersLocked(),
             activeRefreshes = activeList
         }, JsonOptions);
@@ -733,7 +1065,9 @@ public sealed class ScanStateStore
         RefreshStarted: _refreshStarted,
         RefreshCompleted: _refreshCompleted,
         Warnings: _warnings,
-        Errors: _errors);
+        Errors: _errors,
+        TrickplayStarted: _trickplayStarted,
+        TrickplayCompleted: _trickplayCompleted);
 
     private void PruneRecentLogsLocked(DateTime now)
     {
@@ -759,6 +1093,62 @@ public sealed class ScanStateStore
                 _recentLogs.Remove(key);
             }
         }
+    }
+
+    private void PruneRecentTrickplayEventsLocked(DateTime now)
+    {
+        if (_recentTrickplayEvents.Count < 128)
+        {
+            return;
+        }
+
+        List<(string, string, int?)>? expired = null;
+        foreach (var pair in _recentTrickplayEvents)
+        {
+            if (now - pair.Value >= LogDedupWindow)
+            {
+                expired ??= [];
+                expired.Add(pair.Key);
+            }
+        }
+
+        if (expired is not null)
+        {
+            foreach (var key in expired)
+            {
+                _recentTrickplayEvents.Remove(key);
+            }
+        }
+    }
+
+    private static (Guid Id, string Name, string Path, string ItemType, string LibraryName) ResolveTrickplayItem(
+        Func<Guid?, string, (Guid Id, string Name, string Path, string ItemType, string LibraryName)>? resolver,
+        Guid? itemId,
+        string path,
+        string? explicitName)
+    {
+        if (resolver is not null)
+        {
+            try
+            {
+                var info = resolver(itemId, path);
+                var name = !string.IsNullOrWhiteSpace(explicitName) ? explicitName : info.Name;
+                return (info.Id, name, string.IsNullOrWhiteSpace(info.Path) ? path : info.Path, info.ItemType, info.LibraryName);
+            }
+            catch
+            {
+            }
+        }
+
+        var fallbackName = !string.IsNullOrWhiteSpace(explicitName)
+            ? explicitName
+            : Path.GetFileNameWithoutExtension(path);
+        if (string.IsNullOrWhiteSpace(fallbackName))
+        {
+            fallbackName = path;
+        }
+
+        return (itemId ?? Guid.Empty, fallbackName, path, "Video", string.Empty);
     }
 
     private void Broadcast(string eventType, string dataJson)
@@ -790,6 +1180,11 @@ public sealed class ScanStateStore
         if (string.Equals(filter, "refresh", StringComparison.OrdinalIgnoreCase))
         {
             return entryKind is "refresh_started" or "refresh_completed";
+        }
+
+        if (string.Equals(filter, "trickplay", StringComparison.OrdinalIgnoreCase))
+        {
+            return entryKind is "trickplay_started" or "trickplay_completed" or "trickplay_info";
         }
 
         return string.Equals(entryKind, filter, StringComparison.OrdinalIgnoreCase);

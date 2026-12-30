@@ -18,9 +18,12 @@ internal sealed class ScanMonitorService(
     ILogger<ScanMonitorService> logger) : BackgroundService
 {
     private const string RefreshLibraryKey = "RefreshLibrary";
+    private const string RefreshTrickplayKey = "RefreshTrickplayImages";
+    private const string MoveTrickplayKey = "MoveTrickplayImages";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ActiveStaleRefreshAge = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan IdleStaleRefreshAge = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan IdleStaleTrickplayAge = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ReconcileGracePeriod = TimeSpan.FromSeconds(3);
 
     private readonly object _folderCacheLock = new();
@@ -31,6 +34,11 @@ internal sealed class ScanMonitorService(
     private DateTime? _lastTaskCompletedUtc;
     private string? _lastResultStatus;
     private string? _lastErrorMessage;
+    private IScheduledTaskWorker? _trickplayTaskWorker;
+    private DateTime? _trickplayTaskStartedUtc;
+    private DateTime? _lastTrickplayCompletedUtc;
+    private string? _lastTrickplayResultStatus;
+    private string? _lastTrickplayErrorMessage;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -38,8 +46,10 @@ internal sealed class ScanMonitorService(
         tailer.Initialize();
 
         RefreshVirtualFolderCache();
+        store.SetItemResolver(ResolveItemByIdOrPath);
         SubscribeEvents();
         SyncInitialTaskState();
+        SyncInitialTrickplayTaskState();
 
         try
         {
@@ -57,9 +67,17 @@ internal sealed class ScanMonitorService(
                     var isScanRunning = _refreshTaskWorker is { State: TaskState.Running } || libraryManager.IsScanRunning;
                     store.PruneStaleRefreshes(isScanRunning ? ActiveStaleRefreshAge : IdleStaleRefreshAge);
 
+                    var isTrickplayActive = _trickplayTaskWorker is { State: TaskState.Running } || isScanRunning;
+                    store.PruneStaleTrickplay(isTrickplayActive ? ActiveStaleRefreshAge : IdleStaleTrickplayAge);
+
                     if (_refreshTaskWorker is null)
                     {
                         TryAttachRefreshTaskWorker();
+                    }
+
+                    if (_trickplayTaskWorker is null)
+                    {
+                        TryAttachTrickplayTaskWorker();
                     }
 
                     if (_refreshTaskWorker is not { State: TaskState.Running })
@@ -79,6 +97,7 @@ internal sealed class ScanMonitorService(
         finally
         {
             UnsubscribeEvents();
+            store.SetItemResolver(null);
         }
     }
 
@@ -96,6 +115,26 @@ internal sealed class ScanMonitorService(
         taskManager.TaskCompleted += OnTaskCompleted;
 
         TryAttachRefreshTaskWorker();
+        TryAttachTrickplayTaskWorker();
+    }
+
+    private void TryAttachTrickplayTaskWorker()
+    {
+        var worker = taskManager.ScheduledTasks
+            .FirstOrDefault(w => string.Equals(w.ScheduledTask.Key, RefreshTrickplayKey, StringComparison.OrdinalIgnoreCase));
+        if (worker is null || _trickplayTaskWorker == worker)
+        {
+            return;
+        }
+
+        if (_trickplayTaskWorker is not null)
+        {
+            _trickplayTaskWorker.TaskProgress -= OnTrickplayTaskProgress;
+        }
+
+        _trickplayTaskWorker = worker;
+        _trickplayTaskWorker.TaskProgress += OnTrickplayTaskProgress;
+        SyncInitialTrickplayTaskState();
     }
 
     private void TryAttachRefreshTaskWorker()
@@ -140,6 +179,45 @@ internal sealed class ScanMonitorService(
             _refreshTaskWorker.TaskProgress -= OnRefreshTaskProgress;
             _refreshTaskWorker = null;
         }
+
+        if (_trickplayTaskWorker is not null)
+        {
+            _trickplayTaskWorker.TaskProgress -= OnTrickplayTaskProgress;
+            _trickplayTaskWorker = null;
+        }
+    }
+
+    private void SyncInitialTrickplayTaskState()
+    {
+        var worker = _trickplayTaskWorker;
+        if (worker is null)
+        {
+            return;
+        }
+
+        var last = worker.LastExecutionResult;
+        _lastTrickplayCompletedUtc = last?.EndTimeUtc;
+        _lastTrickplayResultStatus = last?.Status.ToString();
+        _lastTrickplayErrorMessage = last?.ErrorMessage;
+
+        var running = worker.State == TaskState.Running;
+        if (running)
+        {
+            _trickplayTaskStartedUtc = DateTime.UtcNow;
+        }
+
+        store.UpdateTrickplayTaskStatus(new TaskStatusSnapshot(
+            IsScanRunning: running,
+            TaskName: worker.Name,
+            TaskKey: worker.ScheduledTask.Key,
+            State: worker.State.ToString(),
+            Progress: worker.CurrentProgress,
+            StartedUtc: _trickplayTaskStartedUtc,
+            LastCompletedUtc: _lastTrickplayCompletedUtc,
+            LastResultStatus: _lastTrickplayResultStatus,
+            LastErrorMessage: _lastTrickplayErrorMessage),
+            recordEntry: false,
+            forceBroadcast: true);
     }
 
     private void SyncInitialTaskState()
@@ -266,6 +344,45 @@ internal sealed class ScanMonitorService(
     private void OnTaskExecuting(object? sender, GenericEventArgs<IScheduledTaskWorker> args)
     {
         var worker = args.Argument;
+        if (IsRefreshTrickplayTask(worker))
+        {
+            if (_trickplayTaskWorker != worker)
+            {
+                if (_trickplayTaskWorker is not null)
+                {
+                    _trickplayTaskWorker.TaskProgress -= OnTrickplayTaskProgress;
+                }
+
+                _trickplayTaskWorker = worker;
+                _trickplayTaskWorker.TaskProgress += OnTrickplayTaskProgress;
+            }
+
+            RefreshVirtualFolderCache();
+            _trickplayTaskStartedUtc = DateTime.UtcNow;
+
+            store.UpdateTrickplayTaskStatus(new TaskStatusSnapshot(
+                IsScanRunning: true,
+                TaskName: worker.Name,
+                TaskKey: worker.ScheduledTask.Key,
+                State: TaskState.Running.ToString(),
+                Progress: worker.CurrentProgress ?? 0,
+                StartedUtc: _trickplayTaskStartedUtc,
+                LastCompletedUtc: _lastTrickplayCompletedUtc,
+                LastResultStatus: _lastTrickplayResultStatus,
+                LastErrorMessage: _lastTrickplayErrorMessage),
+                recordEntry: true,
+                entryDetail: "开始执行预览图生成任务",
+                forceBroadcast: true);
+            return;
+        }
+
+        if (IsMoveTrickplayTask(worker))
+        {
+            RefreshVirtualFolderCache();
+            store.RecordTaskEntry(worker.Name, worker.ScheduledTask.Key, "开始执行预览图迁移任务");
+            return;
+        }
+
         if (!IsRefreshLibraryTask(worker))
         {
             return;
@@ -317,9 +434,86 @@ internal sealed class ScanMonitorService(
             forceBroadcast: false);
     }
 
+    private void OnTrickplayTaskProgress(object? sender, GenericEventArgs<double> args)
+    {
+        var worker = _trickplayTaskWorker;
+        store.UpdateTrickplayTaskStatus(new TaskStatusSnapshot(
+            IsScanRunning: true,
+            TaskName: worker?.Name,
+            TaskKey: worker?.ScheduledTask.Key ?? RefreshTrickplayKey,
+            State: TaskState.Running.ToString(),
+            Progress: Math.Clamp(args.Argument, 0, 100),
+            StartedUtc: _trickplayTaskStartedUtc,
+            LastCompletedUtc: _lastTrickplayCompletedUtc,
+            LastResultStatus: _lastTrickplayResultStatus,
+            LastErrorMessage: _lastTrickplayErrorMessage),
+            recordEntry: false,
+            forceBroadcast: false);
+    }
+
     private void OnTaskCompleted(object? sender, TaskCompletionEventArgs args)
     {
         var worker = args.Task;
+        if (IsRefreshTrickplayTask(worker))
+        {
+            var tpResult = args.Result;
+            _lastTrickplayCompletedUtc = tpResult.EndTimeUtc;
+            _lastTrickplayResultStatus = tpResult.Status.ToString();
+            _lastTrickplayErrorMessage = tpResult.ErrorMessage;
+
+            var tpElapsed = tpResult.EndTimeUtc - tpResult.StartTimeUtc;
+            var tpStatusText = FormatTaskStatus(tpResult.Status);
+            var tpDetail = tpElapsed >= TimeSpan.Zero
+                ? $"预览图生成任务{tpStatusText}（耗时 {tpElapsed.TotalSeconds:0.0}s）"
+                : $"预览图生成任务{tpStatusText}";
+            if (!string.IsNullOrWhiteSpace(tpResult.ErrorMessage))
+            {
+                tpDetail = $"{tpDetail}：{tpResult.ErrorMessage}";
+            }
+
+            _trickplayTaskStartedUtc = null;
+            if (!libraryManager.IsScanRunning)
+            {
+                store.ClearActiveTrickplay();
+            }
+
+            store.UpdateTrickplayTaskStatus(new TaskStatusSnapshot(
+                IsScanRunning: false,
+                TaskName: worker.Name,
+                TaskKey: worker.ScheduledTask.Key,
+                State: TaskState.Idle.ToString(),
+                Progress: tpResult.Status == TaskCompletionStatus.Completed ? 100 : worker.CurrentProgress,
+                StartedUtc: null,
+                LastCompletedUtc: _lastTrickplayCompletedUtc,
+                LastResultStatus: _lastTrickplayResultStatus,
+                LastErrorMessage: _lastTrickplayErrorMessage),
+                recordEntry: true,
+                entryDetail: tpDetail,
+                forceBroadcast: true);
+            return;
+        }
+
+        if (IsMoveTrickplayTask(worker))
+        {
+            var mvResult = args.Result;
+            var mvElapsed = mvResult.EndTimeUtc - mvResult.StartTimeUtc;
+            var mvStatusText = FormatTaskStatus(mvResult.Status);
+            var mvDetail = mvElapsed >= TimeSpan.Zero
+                ? $"预览图迁移任务{mvStatusText}（耗时 {mvElapsed.TotalSeconds:0.0}s）"
+                : $"预览图迁移任务{mvStatusText}";
+            if (!string.IsNullOrWhiteSpace(mvResult.ErrorMessage))
+            {
+                mvDetail = $"{mvDetail}：{mvResult.ErrorMessage}";
+            }
+
+            store.RecordTaskEntry(
+                worker.Name,
+                worker.ScheduledTask.Key,
+                mvDetail,
+                isError: mvResult.Status == TaskCompletionStatus.Failed);
+            return;
+        }
+
         if (!IsRefreshLibraryTask(worker))
         {
             return;
@@ -331,14 +525,7 @@ internal sealed class ScanMonitorService(
         _lastErrorMessage = result.ErrorMessage;
 
         var elapsed = result.EndTimeUtc - result.StartTimeUtc;
-        var statusText = result.Status switch
-        {
-            TaskCompletionStatus.Completed => "已完成",
-            TaskCompletionStatus.Cancelled => "已取消",
-            TaskCompletionStatus.Aborted => "已中止",
-            TaskCompletionStatus.Failed => "失败",
-            _ => result.Status.ToString()
-        };
+        var statusText = FormatTaskStatus(result.Status);
 
         var detail = elapsed >= TimeSpan.Zero
             ? $"扫描任务{statusText}（耗时 {elapsed.TotalSeconds:0.0}s）"
@@ -368,9 +555,62 @@ internal sealed class ScanMonitorService(
     private void ReconcileActiveRefreshes(TimeSpan gracePeriod) =>
         store.ReconcileActiveRefreshes(providerManager.GetRefreshProgress, gracePeriod);
 
+    private static string FormatTaskStatus(TaskCompletionStatus status) => status switch
+    {
+        TaskCompletionStatus.Completed => "已完成",
+        TaskCompletionStatus.Cancelled => "已取消",
+        TaskCompletionStatus.Aborted => "已中止",
+        TaskCompletionStatus.Failed => "失败",
+        _ => status.ToString()
+    };
+
     private static bool IsRefreshLibraryTask(IScheduledTaskWorker? worker) =>
         worker is not null &&
         string.Equals(worker.ScheduledTask.Key, RefreshLibraryKey, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRefreshTrickplayTask(IScheduledTaskWorker? worker) =>
+        worker is not null &&
+        string.Equals(worker.ScheduledTask.Key, RefreshTrickplayKey, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMoveTrickplayTask(IScheduledTaskWorker? worker) =>
+        worker is not null &&
+        string.Equals(worker.ScheduledTask.Key, MoveTrickplayKey, StringComparison.OrdinalIgnoreCase);
+
+    private (Guid Id, string Name, string Path, string ItemType, string LibraryName) ResolveItemByIdOrPath(Guid? itemId, string path)
+    {
+        try
+        {
+            BaseItem? item = null;
+            if (itemId.HasValue && itemId.Value != Guid.Empty)
+            {
+                item = libraryManager.GetItemById(itemId.Value);
+            }
+
+            if (item is null && !string.IsNullOrWhiteSpace(path))
+            {
+                item = libraryManager.FindByPath(path, false);
+            }
+
+            if (item is not null)
+            {
+                return ExtractItemInfo(item);
+            }
+        }
+        catch
+        {
+        }
+
+        var fallbackName = string.IsNullOrWhiteSpace(path)
+            ? "Video"
+            : Path.GetFileNameWithoutExtension(path);
+        if (string.IsNullOrWhiteSpace(fallbackName))
+        {
+            fallbackName = path;
+        }
+
+        var libraryName = ResolveLibraryNameFromPath(path);
+        return (itemId ?? Guid.Empty, fallbackName, path, "Video", libraryName);
+    }
 
     private (Guid Id, string Name, string Path, string ItemType, string LibraryName) ExtractItemInfo(BaseItem item)
     {
@@ -398,6 +638,11 @@ internal sealed class ScanMonitorService(
         {
         }
 
+        return ResolveLibraryNameFromPath(path);
+    }
+
+    private string ResolveLibraryNameFromPath(string path)
+    {
         if (string.IsNullOrWhiteSpace(path))
         {
             return string.Empty;

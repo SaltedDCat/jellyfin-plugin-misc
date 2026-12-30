@@ -3,7 +3,7 @@
   "name": "SaltedDCat Scan Monitor",
   "description": "实时展示媒体库扫描与手动刷新期间处理的文件、进度、结果与告警日志。",
   "targetAbi": "12.1.0.0",
-  "version": "0.1.0.6",
+  "version": "0.1.0.7",
   "status": "Active",
   "autoUpdate": false,
   "assemblies": [

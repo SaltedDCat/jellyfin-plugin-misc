@@ -8,7 +8,9 @@ public sealed record ActiveRefreshInfo(
     string LibraryName,
     double Progress,
     DateTime StartedUtc,
-    DateTime UpdatedUtc);
+    DateTime UpdatedUtc,
+    string Kind = "refresh",
+    string? Detail = null);
 
 public sealed record ScanEntry(
     long Seq,
@@ -40,7 +42,9 @@ public sealed record ScanCounters(
     long RefreshStarted,
     long RefreshCompleted,
     long Warnings,
-    long Errors);
+    long Errors,
+    long TrickplayStarted = 0,
+    long TrickplayCompleted = 0);
 
 public sealed record ScanSnapshot(
     long LatestSeq,
@@ -49,6 +53,15 @@ public sealed record ScanSnapshot(
     ScanCounters Counters,
     IReadOnlyList<ActiveRefreshInfo> ActiveRefreshes,
     IReadOnlyList<ScanEntry> Entries,
-    IReadOnlyList<string> Libraries);
+    IReadOnlyList<string> Libraries,
+    TaskStatusSnapshot? TrickplayTask = null);
 
 public sealed record SseMessage(string EventType, string DataJson);
+
+internal sealed record TrickplayLogEvent(
+    string EventType,
+    int? Width,
+    string Path,
+    Guid? ItemId,
+    string? ItemName,
+    string Detail);

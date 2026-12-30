@@ -222,10 +222,113 @@ static void Assert(bool condition, string message)
         var issues = store.GetSnapshot(kind: "issues");
         Assert(issues.Counters.Warnings == 1 && issues.Counters.Errors == 2,
             $"Unexpected counters: W={issues.Counters.Warnings}, E={issues.Counters.Errors}");
+
+        // Tail Trickplay INF lines while ignoring non-Trickplay INF lines
+        var tpItemId = Guid.NewGuid();
+        File.AppendAllText(log2,
+            $"[2026-12-29 00:00:02.000 +08:00] [INF] [5] MediaBrowser.Providers.Info: Still ignored info\n" +
+            $"[2026-12-29 00:00:03.000 +08:00] [INF] [5] Jellyfin.Server.Implementations.Trickplay.TrickplayManager: Creating trickplay files at 320 width, for /media/movies/Test.mkv [ID: {tpItemId}]\n" +
+            $"[2026-12-29 00:00:10.000 +08:00] [INF] [5] Jellyfin.Server.Implementations.Trickplay.TrickplayManager: Finished creation of trickplay files for /media/movies/Test.mkv\n",
+            Encoding.UTF8);
+        Assert(tailer.Poll() == 2, "Expected 2 trickplay INF events tailed");
+        var tpSnap = store.GetSnapshot(kind: "trickplay");
+        Assert(tpSnap.Entries.Count == 2, $"Expected 2 trickplay entries, got {tpSnap.Entries.Count}");
+        Assert(tpSnap.Counters.TrickplayStarted == 1 && tpSnap.Counters.TrickplayCompleted == 1, "Unexpected trickplay counters from tailer");
     }
     finally
     {
         tempDir.Delete(recursive: true);
+    }
+}
+
+// 4. Trickplay log parsing, store lifecycle, dedup, error clearing, task status, and Snapshot JSON
+{
+    const string tpCat = "Jellyfin.Server.Implementations.Trickplay.TrickplayManager";
+    var tpId = Guid.NewGuid();
+
+    // All 5 patterns
+    var pStart = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, $"Creating trickplay files at 320 width, for /media/movies/A.mkv [ID: {tpId}]");
+    Assert(pStart is { EventType: "trickplay_started", Width: 320, Path: "/media/movies/A.mkv" } && pStart.ItemId == tpId, "Trickplay started parse failed");
+
+    var pDone = ScanLogFilter.TryParseTrickplayLog("Information", tpCat, "Finished creation of trickplay files for /media/movies/A.mkv");
+    Assert(pDone is { EventType: "trickplay_completed", Path: "/media/movies/A.mkv" }, "Trickplay completed parse failed");
+
+    var pDisc = ScanLogFilter.TryParseTrickplayLog("INFO", tpCat, "Discovered existing trickplay 320 - 10x10 (120 thumbnails, 10000ms interval) for /media/movies/B.mkv");
+    Assert(pDisc is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/B.mkv" } && pDisc.Detail.Contains("120 张") && pDisc.Detail.Contains("10000ms"), "Trickplay discovered parse failed");
+
+    var pMoved = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Moved trickplay images for Interstellar to /media/movies/Interstellar.trickplay/320 - 10x10");
+    Assert(pMoved is { EventType: "trickplay_info", ItemName: "Interstellar", Path: "/media/movies/Interstellar.trickplay/320 - 10x10" } && pMoved.Detail.Contains("已迁移"), "Trickplay moved parse failed");
+
+    var pOrphan = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Removed orphaned trickplay DB entry width=320 for /media/movies/C.mkv");
+    Assert(pOrphan is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/C.mkv" } && pOrphan.Detail.Contains("320px"), "Trickplay orphan removed parse failed");
+
+    // Negative cases
+    Assert(ScanLogFilter.TryParseTrickplayLog("WRN", tpCat, $"Creating trickplay files at 320 width, for /media/movies/A.mkv [ID: {tpId}]") is null, "WRN should not parse as INF trickplay event");
+    Assert(ScanLogFilter.TryParseTrickplayLog("INF", "MediaBrowser.Providers.Trickplay.TrickplayProvider", "Finished creation of trickplay files for /media/a.mkv") is null, "Wrong category should not parse");
+    Assert(ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Some unrelated info message") is null, "Unrelated message should return null");
+
+    // Relevant WRN/ERR check for Trickplay category
+    Assert(ScanLogFilter.IsRelevant("ERR", tpCat, false), "Trickplay ERR should be relevant even when idle");
+    Assert(!ScanLogFilter.IsRelevant("INF", tpCat, true), "IsRelevant must remain false for INF");
+
+    // Store lifecycle
+    var store = new ScanStateStore(maxEntriesOverride: 100);
+    store.SetItemResolver((id, path) => (id ?? Guid.Empty, "Movie A", path, "Movie", "Movies"));
+    var t0 = new DateTime(2026, 12, 30, 10, 0, 0, DateTimeKind.Utc);
+
+    Assert(store.RecordTrickplayLog(t0, pStart!), "First trickplay start should record");
+    Assert(!store.RecordTrickplayLog(t0, pStart!), "Duplicate trickplay start within window should be dropped");
+    Assert(store.HasActiveWork, "Expected HasActiveWork=true during active trickplay");
+
+    var activeSnap = store.GetSnapshot();
+    Assert(activeSnap.ActiveRefreshes.Count == 1 && activeSnap.ActiveRefreshes[0].Kind == "trickplay" && activeSnap.ActiveRefreshes[0].Detail == "320px", "Expected active trickplay item");
+    Assert(activeSnap.ActiveRefreshes[0].Name == "Movie A" && activeSnap.ActiveRefreshes[0].LibraryName == "Movies", "Expected resolved item name and library");
+
+    // Ensure ReconcileActiveRefreshes does NOT evict trickplay items
+    var reconciled = store.ReconcileActiveRefreshes(_ => null, TimeSpan.Zero, t0.AddSeconds(10));
+    Assert(reconciled == 0 && store.GetSnapshot().ActiveRefreshes.Count == 1, "ReconcileActiveRefreshes must not touch active trickplay items");
+
+    Assert(store.RecordTrickplayLog(t0.AddSeconds(12), pDone!), "Trickplay completed should record");
+    var doneSnap = store.GetSnapshot(kind: "trickplay");
+    Assert(doneSnap.ActiveRefreshes.Count == 0, "Active trickplay should be removed on completion");
+    Assert(!store.HasActiveWork, "Expected HasActiveWork=false after trickplay completion");
+    Assert(doneSnap.Counters.TrickplayStarted == 1 && doneSnap.Counters.TrickplayCompleted == 1, "Unexpected trickplay counters");
+    Assert(doneSnap.Entries[0].Detail.Contains("12.0s") && doneSnap.Entries[0].Detail.Contains("320px"), $"Expected width and duration in completion detail, got: {doneSnap.Entries[0].Detail}");
+
+    // Single-slot error clears active trickplay
+    var pStart2 = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, $"Creating trickplay files at 320 width, for /media/movies/Fail.mkv [ID: {Guid.NewGuid()}]");
+    store.RecordTrickplayLog(t0.AddSeconds(20), pStart2!);
+    Assert(store.GetSnapshot().ActiveRefreshes.Count == 1, "Expected 1 active trickplay before error");
+    store.RecordLog(t0.AddSeconds(22), "Error", tpCat, "Error creating trickplay images.");
+    Assert(store.GetSnapshot().ActiveRefreshes.Count == 0, "Trickplay error should clear active trickplay");
+
+    // UpdateTrickplayTaskStatus & Snapshot JSON fields
+    store.UpdateTrickplayTaskStatus(new TaskStatusSnapshot(
+        IsScanRunning: true,
+        TaskName: "生成进度条预览图",
+        TaskKey: "RefreshTrickplayImages",
+        State: "Running",
+        Progress: 33.5,
+        StartedUtc: t0,
+        LastCompletedUtc: null,
+        LastResultStatus: null,
+        LastErrorMessage: null),
+        recordEntry: true,
+        entryDetail: "开始执行预览图生成任务",
+        forceBroadcast: true);
+    Assert(store.HasActiveWork, "Expected HasActiveWork=true while trickplay task running");
+
+    var controller = new ScanMonitorController(store);
+    var res = (ContentResult)controller.GetSnapshot(limit: 10);
+    using (var doc = JsonDocument.Parse(res.Content!))
+    {
+        var root = doc.RootElement;
+        Assert(root.TryGetProperty("trickplayTask", out var tpTask), "Expected trickplayTask in snapshot JSON");
+        Assert(tpTask.GetProperty("taskKey").GetString() == "RefreshTrickplayImages", "Unexpected trickplayTask.taskKey");
+        Assert(tpTask.GetProperty("isScanRunning").GetBoolean(), "Expected trickplayTask.isScanRunning=true");
+        var counters = root.GetProperty("counters");
+        Assert(counters.GetProperty("trickplayStarted").GetInt64() == 2, "Expected trickplayStarted=2");
+        Assert(counters.GetProperty("trickplayCompleted").GetInt64() == 1, "Expected trickplayCompleted=1");
     }
 }
 
