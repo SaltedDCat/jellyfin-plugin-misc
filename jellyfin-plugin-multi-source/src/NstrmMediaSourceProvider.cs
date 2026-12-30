@@ -112,6 +112,7 @@ public sealed class NstrmMediaSourceProvider(
             SupportsDirectStream = true,
             SupportsTranscoding = true,
             SupportsProbing = config.AllowProbeWhenPrimaryEmpty && clonedStreams.Count == 0,
+            HasSegments = baseSource.HasSegments,
             RequiredHttpHeaders = new Dictionary<string, string>(mirror.Headers, StringComparer.OrdinalIgnoreCase),
             RequiresOpening = false,
             RequiresClosing = false,

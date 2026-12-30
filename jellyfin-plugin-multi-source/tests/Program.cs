@@ -9,6 +9,7 @@ using MediaBrowser.Model.Dlna;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.MediaInfo;
+using MediaBrowser.Model.Querying;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -149,6 +150,7 @@ void AssertEqual<T>(T expected, T actual, string message)
         Bitrate = 25_000_000,
         Protocol = MediaProtocol.File,
         IsRemote = false,
+        HasSegments = true,
         MediaStreams =
         [
             new MediaStream { Index = 0, Type = MediaStreamType.Video, Codec = "hevc", Width = 3840, Height = 2160 },
@@ -185,6 +187,7 @@ void AssertEqual<T>(T expected, T actual, string message)
     AssertEqual(MediaProtocol.Http, cloned.Protocol, "Cloned Protocol");
     Assert(cloned.IsRemote, "Cloned IsRemote");
     Assert(!cloned.SupportsProbing, "Cloned SupportsProbing disabled");
+    Assert(cloned.HasSegments, "Cloned HasSegments preserved");
     AssertEqual(2, cloned.MediaStreams.Count, "Cloned MediaStreams count");
     AssertEqual("/media/Movie - 4K.chi.ass", cloned.MediaStreams[1].Path, "External subtitle path preserved");
     Assert(cloned.MediaStreams[1].IsExternal, "External subtitle flag preserved");
@@ -331,6 +334,86 @@ void AssertEqual<T>(T expected, T actual, string message)
         AssertEqual(sourceId, index.ResolvePlaybackTarget(first.Id, sourceId, null, null, new())?.SourceId,
             "playback uses memory without rescanning deleted file");
         Assert(index.ResolvePlaybackTarget(second.Id, null, null, null, new()) is null, "local-only lookup");
+
+        // Trickplay DTO augmentation & middleware rewrites for mirror sources
+        {
+            var ownerIdN = first.Id.ToString("N");
+            var tpInfo = new TrickplayInfoDto(new Jellyfin.Database.Implementations.Entities.TrickplayInfo
+            {
+                ItemId = first.Id,
+                Width = 320,
+                Height = 180,
+                TileWidth = 10,
+                TileHeight = 10,
+                ThumbnailCount = 100,
+                Interval = 10000,
+                Bandwidth = 12345
+            });
+            var sharedResolutions = new Dictionary<int, TrickplayInfoDto> { [320] = tpInfo };
+            var origDict = new Dictionary<string, Dictionary<int, TrickplayInfoDto>> { [ownerIdN] = sharedResolutions };
+
+            var singleDto = new BaseItemDto { Id = first.Id, Trickplay = origDict };
+            MultiSourceDtoResultFilter.AugmentResultValue(singleDto, index);
+            Assert(!ReferenceEquals(origDict, singleDto.Trickplay), "Trickplay dict cloned instead of mutating original");
+            Assert(!origDict.ContainsKey(sourceId), "Original Trickplay dict untouched");
+            Assert(singleDto.Trickplay!.TryGetValue(sourceId, out var mirrorTp) && mirrorTp.ContainsKey(320), "Single BaseItemDto Trickplay augmented for mirror");
+
+            var queryOrigDict = new Dictionary<string, Dictionary<int, TrickplayInfoDto>> { [ownerIdN] = sharedResolutions };
+            var queryItem = new BaseItemDto { Id = first.Id, Trickplay = queryOrigDict };
+            var queryResult = new QueryResult<BaseItemDto>(0, 1, [queryItem]);
+            MultiSourceDtoResultFilter.AugmentResultValue(queryResult, index);
+            Assert(queryItem.Trickplay!.ContainsKey(sourceId), "QueryResult<BaseItemDto> Trickplay augmented for mirror");
+
+            var listOrigDict = new Dictionary<string, Dictionary<int, TrickplayInfoDto>> { [ownerIdN] = sharedResolutions };
+            var listItem = new BaseItemDto { Id = first.Id, Trickplay = listOrigDict };
+            MultiSourceDtoResultFilter.AugmentResultValue(new List<BaseItemDto> { listItem }, index);
+            Assert(listItem.Trickplay!.ContainsKey(sourceId), "List<BaseItemDto> Trickplay augmented for mirror");
+
+            var tpJpgCtx = new DefaultHttpContext();
+            tpJpgCtx.Request.Path = $"/Videos/{ownerIdN}/Trickplay/320/0.jpg";
+            tpJpgCtx.Request.QueryString = new QueryString($"?MediaSourceId={sourceId}&api_key=abc");
+            Assert(MultiSourceMiddleware.TryRewriteTrickplay(tpJpgCtx, tpJpgCtx.Request.Path.Value!, index), "Trickplay jpg query rewritten");
+            AssertEqual($"/Videos/{ownerIdN}/Trickplay/320/0.jpg", tpJpgCtx.Request.Path.Value, "Trickplay jpg path kept");
+            Assert(tpJpgCtx.Request.QueryString.Value!.Contains($"MediaSourceId={ownerIdN}", StringComparison.Ordinal), "Trickplay jpg MediaSourceId rewritten");
+            Assert(tpJpgCtx.Request.QueryString.Value!.Contains("api_key=abc", StringComparison.Ordinal), "Trickplay jpg other query preserved");
+
+            var tpM3u8Ctx = new DefaultHttpContext();
+            tpM3u8Ctx.Request.Path = $"/jellyfin/Videos/{sourceId}/Trickplay/320/tiles.m3u8";
+            tpM3u8Ctx.Request.QueryString = new QueryString($"?mediaSourceId={sourceId}");
+            Assert(MultiSourceMiddleware.TryRewriteTrickplay(tpM3u8Ctx, tpM3u8Ctx.Request.Path.Value!, index), "Trickplay m3u8 route and query rewritten");
+            AssertEqual($"/jellyfin/Videos/{ownerIdN}/Trickplay/320/tiles.m3u8", tpM3u8Ctx.Request.Path.Value, "Trickplay m3u8 route rewritten");
+            Assert(tpM3u8Ctx.Request.QueryString.Value!.Contains($"mediaSourceId={ownerIdN}", StringComparison.Ordinal), "Trickplay m3u8 case-insensitive query rewritten");
+
+            var tpLocalCtx = new DefaultHttpContext();
+            tpLocalCtx.Request.Path = $"/Videos/{ownerIdN}/Trickplay/320/0.jpg";
+            tpLocalCtx.Request.QueryString = new QueryString($"?MediaSourceId={ownerIdN}");
+            Assert(!MultiSourceMiddleware.TryRewriteTrickplay(tpLocalCtx, tpLocalCtx.Request.Path.Value!, index), "Trickplay non-mirror left untouched");
+
+            var segCtx = new DefaultHttpContext();
+            segCtx.Request.Path = $"/jellyfin/MediaSegments/{sourceId}";
+            Assert(MultiSourceMiddleware.TryRewriteMediaSegments(segCtx, segCtx.Request.Path.Value!, index), "MediaSegments mirror rewritten");
+            AssertEqual($"/jellyfin/MediaSegments/{ownerIdN}", segCtx.Request.Path.Value, "MediaSegments path rewritten to owner");
+
+            var isGetCtx = new DefaultHttpContext();
+            isGetCtx.Request.Path = $"/Episode/{sourceId}/Segments";
+            Assert(MultiSourceMiddleware.TryRewriteIntroSkipper(isGetCtx, isGetCtx.Request.Path.Value!, index), "IntroSkipper Segments rewritten");
+            AssertEqual($"/Episode/{ownerIdN}/Segments", isGetCtx.Request.Path.Value, "IntroSkipper Segments path rewritten");
+
+            var isPutCtx = new DefaultHttpContext();
+            isPutCtx.Request.Path = $"/Episode/{sourceId}/Segments/01a1f055315a76e3a2ff6fbcb8d76501";
+            Assert(MultiSourceMiddleware.TryRewriteIntroSkipper(isPutCtx, isPutCtx.Request.Path.Value!, index), "IntroSkipper Segments/{id} rewritten");
+            AssertEqual($"/Episode/{ownerIdN}/Segments/01a1f055315a76e3a2ff6fbcb8d76501", isPutCtx.Request.Path.Value, "IntroSkipper Segments/{id} path rewritten");
+
+            var imgCtx = new DefaultHttpContext();
+            imgCtx.Request.Path = $"/Items/{sourceId}/Images/Chapter/0";
+            Assert(MultiSourceMiddleware.TryRewriteVirtualItemImages(imgCtx, imgCtx.Request.Path.Value!, index), "Chapter image mirror rewritten");
+            AssertEqual($"/Items/{ownerIdN}/Images/Chapter/0", imgCtx.Request.Path.Value, "Chapter image path rewritten to owner");
+
+            var imgLocalCtx = new DefaultHttpContext();
+            imgLocalCtx.Request.Path = $"/Items/{ownerIdN}/Images/Chapter/0";
+            Assert(!MultiSourceMiddleware.TryRewriteVirtualItemImages(imgLocalCtx, imgLocalCtx.Request.Path.Value!, index), "Chapter image non-mirror untouched");
+        }
+
         await index.UpdateAsync(new Dictionary<Guid, VideoFileDescriptor?>(), default, new Progress<double>(), inventory);
         Assert(!index.TryGetMirrorBySourceId(sourceId, out _), "post-scan discovers sidecar deletion");
         File.WriteAllText(file, "https://example.com/new");

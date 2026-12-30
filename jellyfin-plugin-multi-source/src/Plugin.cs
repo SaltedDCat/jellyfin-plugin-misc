@@ -5,6 +5,7 @@ using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Tests")]
@@ -86,5 +87,7 @@ public sealed class Services : IPluginServiceRegistrator
         services.AddSingleton<NstrmIndexService>();
         services.AddHostedService<NstrmIndexHostedService>();
         services.AddTransient<IStartupFilter, MultiSourceStartupFilter>();
+        services.AddSingleton<MultiSourceDtoResultFilter>();
+        services.PostConfigure<MvcOptions>(options => options.Filters.AddService<MultiSourceDtoResultFilter>());
     }
 }

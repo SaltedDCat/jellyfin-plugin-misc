@@ -1,10 +1,10 @@
-/*! @multi-source-web-version: 0.1.0.12 */
+/*! @multi-source-web-version: 0.1.0.18 */
 (() => {
     'use strict';
 
     if (window.__saltedDCatMultiSourceLoaded) return;
     window.__saltedDCatMultiSourceLoaded = true;
-    window.__saltedDCatMultiSourceWebVersion = "0.1.0.12";
+    window.__saltedDCatMultiSourceWebVersion = "0.1.0.18";
 
     const STORAGE_KEY = 'salteddcat.multisource.preferredKey';
     const CACHE_TTL_MS = 10000;
@@ -13,8 +13,8 @@
     const TICKS_PER_SECOND = 10000000;
     const TICKS_PER_MS = 10000;
     const OSD_STYLE_ID = 'ms-osd-styles';
-    const WEB_ASSET_VERSION = "0.1.0.12";
-    const OSD_STYLES = ".playbackOptionsPanel .msOsdHiddenVersion{display:none !important}.playbackOptionsPanel .msOsdVersionHasMenu{position:relative}.playbackOptionsPanel .msOsdVersionMenuBadge{display:inline-flex;align-items:center;gap:2px;margin-top:4px;font-size:0.78em;color:var(--md-sys-color-primary,#70d2ff);opacity:0.92;line-height:1.2}.playbackOptionsPanel .msOsdVersionMenuBadge .material-icons{font-size:1.15em}.playbackOptionsPanel .playbackOptionsChoice[aria-pressed=\"true\"] .msOsdVersionMenuBadge{color:var(--md-sys-color-on-primary,#002b3d)}@keyframes msOsdSlideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}@keyframes msOsdSlideOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(24px)}}@keyframes msOsdFadeIn{from{opacity:0}to{opacity:1}}.playbackOptionsPanel .playbackOptionsColumn.msOsdVersionColHost{position:relative;overflow:hidden}.playbackOptionsPanel .msOsdSingleVersionView{display:flex;flex-direction:column;gap:8px;min-width:0;animation:msOsdFadeIn 160ms ease}.playbackOptionsPanel .msOsdVersionHeader{box-sizing:border-box;padding:8px 10px;border:1px solid var(--md-sys-color-outline-variant,#41464e);border-radius:10px;background:var(--md-sys-color-surface-container,rgba(255,255,255,0.05));color:var(--md-sys-color-on-surface,inherit);font-size:0.9em;line-height:1.35;overflow-wrap:anywhere}.playbackOptionsPanel .msOsdVersionHeaderMeta{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:0.85em;font-weight:500;color:var(--md-sys-color-on-surface-variant,#b5c0cc)}.playbackOptionsPanel .msOsdVersionHeaderMeta .material-icons{font-size:1.15em;color:var(--md-sys-color-primary,#70d2ff)}.playbackOptionsPanel .msOsdSourceList{display:flex;flex-direction:column;gap:2px;min-width:0}.playbackOptionsPanel .msOsdSourceChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 10px;border:0;border-radius:8px;color:var(--md-sys-color-on-surface,inherit);background:transparent;font:inherit;font-size:0.95em;text-align:start;overflow-wrap:anywhere;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease,color 140ms ease,transform 100ms ease}.playbackOptionsPanel .msOsdSourceChoice:active{transform:scale(0.985)}.playbackOptionsPanel .msOsdSourceChoiceLabel{flex:1;min-width:0}.playbackOptionsPanel .msOsdSourceChoiceCheck{flex-shrink:0;font-size:1.15em;visibility:hidden}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"]{color:var(--md-sys-color-on-primary,#002b3d);background:var(--md-sys-color-primary,#70d2ff);font-weight:600}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"] .msOsdSourceChoiceCheck{visibility:visible}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:hover,.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSourceChoice:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuOverlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;min-height:0;background:var(--md-sys-color-surface-container-high,#1d2229);color:var(--md-sys-color-on-surface,#f0f3f7);box-sizing:border-box;animation:msOsdSlideIn 200ms cubic-bezier(0.2,0,0,1)}.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing{animation:msOsdSlideOut 150ms cubic-bezier(0.4,0,1,1) forwards;pointer-events:none}.playbackOptionsPanel .msOsdSubmenuHeader{appearance:none;border:0;border-bottom:1px solid var(--md-sys-color-outline-variant,#41464e);margin:0;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:4px;flex-shrink:0;padding:8px 10px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease}.playbackOptionsPanel .msOsdSubmenuHeader:hover,.playbackOptionsPanel .msOsdSubmenuHeader:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSubmenuHeader:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuTitle{display:flex;align-items:center;gap:6px;font-size:0.9em;font-weight:600;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuTitle .material-icons{font-size:1.2em;flex-shrink:0;color:var(--md-sys-color-on-surface,inherit)}.playbackOptionsPanel .msOsdSubmenuVersionInfo{display:block;font-size:0.8em;color:var(--md-sys-color-on-surface-variant,#b5c0cc);overflow-wrap:anywhere;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 6px 10px;display:flex;flex-direction:column;gap:2px}.playbackOptionsPanel-compact .msOsdSourceChoice{min-height:48px;padding:12px 12px}.playbackOptionsPanel-compact .msOsdSubmenuHeader{gap:6px;padding:10px 12px}.playbackOptionsPanel-compact .msOsdSubmenuList{padding:8px 8px 12px;gap:4px}@media (max-height:520px){.playbackOptionsPanel .msOsdSubmenuHeader{padding:6px 10px}.playbackOptionsPanel .msOsdSubmenuList{padding:6px 6px 8px}.playbackOptionsPanel .msOsdSourceChoice{min-height:40px;padding:8px 10px}}@media (prefers-reduced-motion:reduce){.playbackOptionsPanel .msOsdSubmenuOverlay,.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing,.playbackOptionsPanel .msOsdSingleVersionView{animation:none !important}.playbackOptionsPanel .msOsdSourceChoice,.playbackOptionsPanel .msOsdSubmenuHeader{transition:none !important}}.trackSelections .selectMirrorSourceContainer .msSegmentedGroup{grid-area:1 / 3;flex:1 1 auto;display:flex;width:100%;min-width:0;box-sizing:border-box;overflow:hidden;border:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)));border-radius:24px;background:var(--md-sys-color-surface-container,transparent)}.trackSelections .selectMirrorSourceContainer .msSegmentBtn{appearance:none;border:0;margin:0;background:transparent;color:var(--md-sys-color-on-surface,inherit);font:inherit;position:relative;display:inline-flex;flex:1 1 auto;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:38px;padding:8px 12px;font-size:14px;font-weight:500;line-height:1.3;text-align:center;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}[data-theme=\"material3\"] .trackSelections .selectMirrorSourceContainer .msSegmentBtn{min-height:46px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn + .msSegmentBtn{border-inline-start:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"false\"]:hover{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.08))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"]{background:var(--md-sys-color-secondary-container,var(--jf-palette-primary-main,#2d4654));color:var(--md-sys-color-on-secondary-container,var(--jf-palette-primary-contrastText,#fff));font-weight:600}.trackSelections .selectMirrorSourceContainer .msSegmentBtn:focus-visible{outline:2px solid var(--md-sys-color-primary,currentColor);outline-offset:-2px;z-index:1}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{display:none;flex:none;font-size:18px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"] .msSegmentCheck{display:inline-flex}.trackSelections .selectMirrorSourceContainer .msSegmentLabel{min-width:0;overflow-wrap:anywhere}@media (max-width:35em){.trackSelections .selectMirrorSourceContainer .msSegmentBtn{padding:8px 8px;gap:4px;font-size:13px}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{font-size:16px}}";
+    const WEB_ASSET_VERSION = "0.1.0.18";
+    const OSD_STYLES = ".playbackOptionsPanel .msOsdHiddenVersion{display:none !important}.playbackOptionsPanel .msOsdVersionHasMenu{position:relative}.playbackOptionsPanel .msOsdVersionMenuBadge{display:inline-flex;align-items:center;gap:2px;margin-top:4px;font-size:0.78em;color:var(--md-sys-color-primary,#70d2ff);opacity:0.92;line-height:1.2}.playbackOptionsPanel .msOsdVersionMenuBadge .material-icons{font-size:1.15em}.playbackOptionsPanel .playbackOptionsChoice[aria-pressed=\"true\"] .msOsdVersionMenuBadge{color:var(--md-sys-color-on-primary,#002b3d)}@keyframes msOsdSlideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}@keyframes msOsdSlideOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(24px)}}@keyframes msOsdFadeIn{from{opacity:0}to{opacity:1}}.playbackOptionsPanel .playbackOptionsColumn.msOsdVersionColHost{position:relative;overflow:hidden}.playbackOptionsPanel .msOsdSingleVersionView{display:flex;flex-direction:column;gap:8px;min-width:0;animation:msOsdFadeIn 160ms ease}.playbackOptionsPanel .msOsdVersionHeader{box-sizing:border-box;padding:8px 10px;border:1px solid var(--md-sys-color-outline-variant,#41464e);border-radius:10px;background:var(--md-sys-color-surface-container,rgba(255,255,255,0.05));color:var(--md-sys-color-on-surface,inherit);font-size:0.9em;line-height:1.35;overflow-wrap:anywhere}.playbackOptionsPanel .msOsdVersionHeaderMeta{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:0.85em;font-weight:500;color:var(--md-sys-color-on-surface-variant,#b5c0cc)}.playbackOptionsPanel .msOsdVersionHeaderMeta .material-icons{font-size:1.15em;color:var(--md-sys-color-primary,#70d2ff)}.playbackOptionsPanel .msOsdSourceList{display:flex;flex-direction:column;gap:2px;min-width:0}.playbackOptionsPanel .msOsdSourceChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 10px;border:0;border-radius:8px;color:var(--md-sys-color-on-surface,inherit);background:transparent;font:inherit;font-size:0.95em;text-align:start;overflow-wrap:anywhere;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease,color 140ms ease,transform 100ms ease}.playbackOptionsPanel .msOsdSourceChoice:active{transform:scale(0.985)}.playbackOptionsPanel .msOsdSourceChoiceLabel{flex:1;min-width:0}.playbackOptionsPanel .msOsdSourceChoiceCheck{flex-shrink:0;font-size:1.15em;visibility:hidden}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"]{color:var(--md-sys-color-on-primary,#002b3d);background:var(--md-sys-color-primary,#70d2ff);font-weight:600}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"] .msOsdSourceChoiceCheck{visibility:visible}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:hover,.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSourceChoice:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuOverlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;min-height:0;background:var(--md-sys-color-surface-container-high,#1d2229);color:var(--md-sys-color-on-surface,#f0f3f7);box-sizing:border-box;animation:msOsdSlideIn 200ms cubic-bezier(0.2,0,0,1)}.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing{animation:msOsdSlideOut 150ms cubic-bezier(0.4,0,1,1) forwards;pointer-events:none}.playbackOptionsPanel .msOsdSubmenuHeader{appearance:none;border:0;border-bottom:1px solid var(--md-sys-color-outline-variant,#41464e);margin:0;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:4px;flex-shrink:0;padding:8px 10px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease}.playbackOptionsPanel .msOsdSubmenuHeader:hover,.playbackOptionsPanel .msOsdSubmenuHeader:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSubmenuHeader:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuTitle{display:flex;align-items:center;gap:6px;font-size:0.9em;font-weight:600;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuTitle .material-icons{font-size:1.2em;flex-shrink:0;color:var(--md-sys-color-on-surface,inherit)}.playbackOptionsPanel .msOsdSubmenuVersionInfo{display:block;font-size:0.8em;color:var(--md-sys-color-on-surface-variant,#b5c0cc);overflow-wrap:anywhere;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 6px 10px;display:flex;flex-direction:column;gap:2px}.playbackOptionsPanel-compact .msOsdSourceChoice{min-height:48px;padding:12px 12px}.playbackOptionsPanel-compact .msOsdSubmenuHeader{gap:6px;padding:10px 12px}.playbackOptionsPanel-compact .msOsdSubmenuList{padding:8px 8px 12px;gap:4px}@media (max-height:520px){.playbackOptionsPanel .msOsdSubmenuHeader{padding:6px 10px}.playbackOptionsPanel .msOsdSubmenuList{padding:6px 6px 8px}.playbackOptionsPanel .msOsdSourceChoice{min-height:40px;padding:8px 10px}}@media (prefers-reduced-motion:reduce){.playbackOptionsPanel .msOsdSubmenuOverlay,.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing,.playbackOptionsPanel .msOsdSingleVersionView{animation:none !important}.playbackOptionsPanel .msOsdSourceChoice,.playbackOptionsPanel .msOsdSubmenuHeader{transition:none !important}}.trackSelections .selectMirrorSourceContainer .msSegmentedGroup{grid-area:1 / 3;flex:1 1 auto;display:flex;width:100%;min-width:0;box-sizing:border-box;overflow:hidden;border:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)));border-radius:24px;background:var(--md-sys-color-surface-container,transparent)}.trackSelections .selectMirrorSourceContainer .msSegmentBtn{appearance:none;border:0;margin:0;background:transparent;color:var(--md-sys-color-on-surface,inherit);font:inherit;position:relative;display:inline-flex;flex:1 1 auto;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:38px;padding:8px 12px;font-size:14px;font-weight:500;line-height:1.3;text-align:center;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}[data-theme=\"material3\"] .trackSelections .selectMirrorSourceContainer .msSegmentBtn{min-height:46px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn + .msSegmentBtn{border-inline-start:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"false\"]:hover{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.08))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"]{background:var(--md-sys-color-secondary-container,var(--jf-palette-primary-main,#2d4654));color:var(--md-sys-color-on-secondary-container,var(--jf-palette-primary-contrastText,#fff));font-weight:600}.trackSelections .selectMirrorSourceContainer .msSegmentBtn:focus-visible{outline:2px solid var(--md-sys-color-primary,currentColor);outline-offset:-2px;z-index:1}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{display:none;flex:none;font-size:18px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"] .msSegmentCheck{display:inline-flex}.trackSelections .selectMirrorSourceContainer .msSegmentLabel{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--ms-label-size,inherit)}@media (max-width:35em){.trackSelections .selectMirrorSourceContainer .msSegmentBtn{padding:8px 8px;gap:4px;font-size:13px}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{font-size:16px}}";
 
     /** @type {Map<string, { id: string, key: string }>} */
     const selectedByVersion = new Map();
@@ -443,6 +443,25 @@
         return null;
     }
 
+    function fitMirrorLabels(group) {
+        const labels = Array.from(group.querySelectorAll('.msSegmentLabel'));
+        if (!labels.length || !group.clientWidth) return;
+
+        group.style.removeProperty('--ms-label-size');
+        const defaultSize = parseFloat(getComputedStyle(labels[0]).fontSize);
+        // Measure the space left after flex layout accounts for padding and the checkmark.
+        let available = 0;
+        let required = 0;
+        for (const label of labels) {
+            available += label.clientWidth;
+            required += label.scrollWidth;
+        }
+        if (required > available) {
+            const size = Math.max(10, Math.floor(defaultSize * available / required * 2) / 2);
+            group.style.setProperty('--ms-label-size', size + 'px');
+        }
+    }
+
     function selectMirrorSegment(form, group, btn) {
         if (!btn) return;
         const buttons = group.querySelectorAll('.msSegmentBtn');
@@ -453,6 +472,7 @@
         }
         const versionSelect = form.querySelector('.selectSource');
         const versionId = normalizeId(versionSelect?.value || getCurrentItemIdFromUrl() || '');
+        fitMirrorLabels(group);
         const id = btn.dataset.msSourceId || '';
         const key = btn.dataset.msSourceKey || '';
         if (versionId && id) {
@@ -482,6 +502,9 @@
 
         const group = container.querySelector('.msSegmentedGroup');
         if (group) {
+            if (window.ResizeObserver) {
+                new ResizeObserver(() => fitMirrorLabels(group)).observe(group);
+            }
             group.addEventListener('click', event => {
                 const btn = event.target instanceof Element ? event.target.closest('.msSegmentBtn') : null;
                 if (btn && group.contains(btn)) {
@@ -609,6 +632,7 @@
         mirrorContainer.classList.remove('hide');
         // Ensure trackSelections form is visible even if Jellyfin hid it for a single-version item.
         form.classList.remove('hide');
+        fitMirrorLabels(mirrorGroup);
     }
 
     function normalizeResponse(raw) {
@@ -1015,6 +1039,82 @@
         }, true);
     }
 
+    function extractOsdVersionTabText(versionBtn, activeOpt) {
+        const labelEl = versionBtn.querySelector('.playbackOptionsChoiceLabel');
+        if (!labelEl) {
+            const fallback = versionBtn.textContent?.trim() || '';
+            return { summary: fallback, fullName: fallback };
+        }
+
+        const badgeText = labelEl.querySelector('.optionLabelBadge')?.textContent?.trim() || '';
+        const headlineText = Array.from(labelEl.childNodes)
+            .filter(node => node.nodeType === Node.TEXT_NODE)
+            .map(node => node.textContent || '')
+            .join(' ')
+            .trim();
+
+        const infoEl = labelEl.querySelector('.playbackVersionInfo');
+        const infoInner = infoEl?.querySelector('span') || infoEl;
+        const infoText = infoInner
+            ? Array.from(infoInner.childNodes)
+                .filter(node => node.nodeType === Node.TEXT_NODE)
+                .map(node => node.textContent || '')
+                .join(' ')
+                .trim()
+            : '';
+
+        const sourceLabel = (activeOpt?.Label || activeOpt?.Key || '').trim();
+        const leadLabel = sourceLabel || badgeText;
+        const headlineFirst = headlineText.split(' · ').map(s => s.trim()).filter(Boolean)[0] || '';
+        const firstInfo = infoText.split(' · ')[0]?.trim() || '';
+        const codec = firstInfo.split(/\s+/)[0] || '';
+
+        const summary = [...new Set([leadLabel, headlineFirst, codec].filter(Boolean))].join(' · ')
+            || headlineText
+            || firstInfo
+            || (versionBtn.textContent?.trim() || '');
+        const fullName = [leadLabel, headlineText, infoText].filter(Boolean).join(' · ') || summary;
+
+        return { summary, fullName };
+    }
+
+    function syncOsdVersionTab(panel, activeVersionBtn, activeOpt) {
+        const versionTab = panel.querySelector('.playbackOptionsTab[data-group="version"]');
+        const tabValueEl = versionTab?.querySelector('.playbackOptionsTabValue');
+        if (!versionTab || !tabValueEl || !activeVersionBtn) return;
+
+        const { summary, fullName } = extractOsdVersionTabText(activeVersionBtn, activeOpt);
+        if (!summary) return;
+
+        const textTarget = tabValueEl.querySelector(':scope > span') || tabValueEl;
+        const currentText = Array.from(textTarget.childNodes)
+            .filter(node => node.nodeType === Node.TEXT_NODE)
+            .map(node => node.textContent || '')
+            .join('');
+        if (currentText !== summary) {
+            const copyEl = textTarget.firstElementChild;
+            if (copyEl) {
+                const firstTextNode = Array.from(textTarget.childNodes).find(node => node.nodeType === Node.TEXT_NODE);
+                if (firstTextNode) {
+                    firstTextNode.nodeValue = summary;
+                } else {
+                    textTarget.insertBefore(document.createTextNode(summary), copyEl);
+                }
+                copyEl.textContent = summary;
+            } else {
+                textTarget.textContent = summary;
+            }
+        }
+        if (versionTab.title !== fullName) {
+            versionTab.title = fullName;
+        }
+        const groupLabel = versionTab.querySelector('.playbackOptionsGroupLabel')?.textContent?.trim() || '版本';
+        const nextAria = `${groupLabel}: ${fullName}`;
+        if (versionTab.getAttribute('aria-label') !== nextAria) {
+            versionTab.setAttribute('aria-label', nextAria);
+        }
+    }
+
     function renderOsdSources(panel, versionColumn, itemId, data) {
         bindOsdPanelInterceptor(panel);
 
@@ -1030,13 +1130,18 @@
         // Highlight the matching native version button when a virtual mirror source is playing.
         const versionButtons = Array.from(versionColumn.querySelectorAll('.playbackOptionsChoice[data-group="version"][data-value]'));
         const hasPressedVersion = versionButtons.some(btn => btn.getAttribute('aria-pressed') === 'true');
-        if (!hasPressedVersion && activeVersionId) {
-            for (const btn of versionButtons) {
-                if (normalizeId(btn.dataset.value) === activeVersionId) {
-                    btn.setAttribute('aria-pressed', 'true');
-                    break;
-                }
-            }
+        const activeVersionBtn = activeVersionId
+            ? versionButtons.find(btn => normalizeId(btn.dataset.value) === activeVersionId) || null
+            : null;
+        if (!hasPressedVersion && activeVersionBtn) {
+            activeVersionBtn.setAttribute('aria-pressed', 'true');
+        }
+        const activeOptions = activeVersionId ? data.Versions[activeVersionId] : null;
+        const activeOpt = Array.isArray(activeOptions)
+            ? activeOptions.find(o => o.Id === activeSourceId) || null
+            : null;
+        if (activeVersionBtn && (!hasPressedVersion || (activeSourceId && activeSourceId !== 'primary'))) {
+            syncOsdVersionTab(panel, activeVersionBtn, activeOpt);
         }
 
         // Case 1: Single version with multiple sources -> replace version list with source list + video info header.

@@ -364,7 +364,10 @@
 
 .trackSelections .selectMirrorSourceContainer .msSegmentLabel {
     min-width: 0;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--ms-label-size, inherit);
 }
 
 @media (max-width: 35em) {

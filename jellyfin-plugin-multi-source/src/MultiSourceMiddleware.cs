@@ -57,6 +57,18 @@ internal sealed partial class MultiSourceMiddleware(
     [GeneratedRegex(@"^(.*/)?(?:Users/[^/]+/)?Items/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})$", RegexOptions.IgnoreCase)]
     private static partial Regex ItemGetPathRegex();
 
+    [GeneratedRegex(@"^(.*/)?Items/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})/Images(?:/.*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex ItemImagesPathRegex();
+
+    [GeneratedRegex(@"^(.*/)?Videos/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})/Trickplay/(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex TrickplayPathRegex();
+
+    [GeneratedRegex(@"^(.*/)?MediaSegments/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})$", RegexOptions.IgnoreCase)]
+    private static partial Regex MediaSegmentsPathRegex();
+
+    [GeneratedRegex(@"^(.*/)?Episode/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})/(?:Segments(?:/[^/]+)?|IntroSkipperSegments|IntroTimestamps)$", RegexOptions.IgnoreCase)]
+    private static partial Regex IntroSkipperPathRegex();
+
     [GeneratedRegex(@"^(.*/)?Items/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})/PlaybackInfo$", RegexOptions.IgnoreCase)]
     private static partial Regex PlaybackInfoPathRegex();
 
@@ -82,6 +94,27 @@ internal sealed partial class MultiSourceMiddleware(
         }
 
         if (HttpMethods.IsGet(method) && TryRewriteVirtualItemGet(context, path, index))
+        {
+            return next(context);
+        }
+
+        if ((HttpMethods.IsGet(method) || HttpMethods.IsHead(method)) && TryRewriteVirtualItemImages(context, path, index))
+        {
+            return next(context);
+        }
+
+        if ((HttpMethods.IsGet(method) || HttpMethods.IsHead(method)) && TryRewriteTrickplay(context, path, index))
+        {
+            return next(context);
+        }
+
+        if (HttpMethods.IsGet(method) && TryRewriteMediaSegments(context, path, index))
+        {
+            return next(context);
+        }
+
+        if ((HttpMethods.IsGet(method) || HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsDelete(method))
+            && TryRewriteIntroSkipper(context, path, index))
         {
             return next(context);
         }
@@ -292,20 +325,63 @@ internal sealed partial class MultiSourceMiddleware(
     }
 
     internal static bool TryRewriteVirtualItemGet(HttpContext context, string path, NstrmIndexService indexService)
+        => TryRewriteRouteId(context, path, ItemGetPathRegex(), indexService);
+
+    internal static bool TryRewriteVirtualItemImages(HttpContext context, string path, NstrmIndexService indexService)
+        => TryRewriteRouteId(context, path, ItemImagesPathRegex(), indexService);
+
+    internal static bool TryRewriteMediaSegments(HttpContext context, string path, NstrmIndexService indexService)
+        => TryRewriteRouteId(context, path, MediaSegmentsPathRegex(), indexService);
+
+    internal static bool TryRewriteIntroSkipper(HttpContext context, string path, NstrmIndexService indexService)
+        => TryRewriteRouteId(context, path, IntroSkipperPathRegex(), indexService);
+
+    internal static bool TryRewriteTrickplay(HttpContext context, string path, NstrmIndexService indexService)
     {
-        var match = ItemGetPathRegex().Match(path);
+        var match = TrickplayPathRegex().Match(path);
         if (!match.Success)
         {
             return false;
         }
 
-        var idSegment = match.Groups[2].Value;
-        if (!indexService.TryGetMirrorBySourceId(idSegment, out var mirror))
+        var rewritten = false;
+        var idGroup = match.Groups[2];
+        if (indexService.TryGetMirrorBySourceId(idGroup.Value, out var routeMirror))
+        {
+            context.Request.Path = string.Concat(path.AsSpan(0, idGroup.Index), routeMirror.OwnerVersionId.ToString("N"), path.AsSpan(idGroup.Index + idGroup.Length));
+            rewritten = true;
+        }
+
+        var rawQuery = context.Request.QueryString.Value;
+        if (!string.IsNullOrEmpty(rawQuery))
+        {
+            var queryDict = QueryHelpers.ParseQuery(rawQuery);
+            var msId = GetFirstValue(queryDict, "MediaSourceId");
+            if (!string.IsNullOrEmpty(msId) && indexService.TryGetMirrorBySourceId(msId, out var queryMirror))
+            {
+                SetQueryValue(queryDict, "MediaSourceId", queryMirror.OwnerVersionId.ToString("N"));
+                context.Request.QueryString = RebuildQueryString(queryDict);
+                rewritten = true;
+            }
+        }
+
+        return rewritten;
+    }
+
+    private static bool TryRewriteRouteId(HttpContext context, string path, Regex regex, NstrmIndexService indexService)
+    {
+        var match = regex.Match(path);
+        if (!match.Success)
         {
             return false;
         }
 
         var group = match.Groups[2];
+        if (!indexService.TryGetMirrorBySourceId(group.Value, out var mirror))
+        {
+            return false;
+        }
+
         var rewritten = string.Concat(path.AsSpan(0, group.Index), mirror.OwnerVersionId.ToString("N"), path.AsSpan(group.Index + group.Length));
         context.Request.Path = rewritten;
         return true;

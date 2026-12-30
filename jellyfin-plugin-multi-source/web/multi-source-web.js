@@ -442,6 +442,25 @@
         return null;
     }
 
+    function fitMirrorLabels(group) {
+        const labels = Array.from(group.querySelectorAll('.msSegmentLabel'));
+        if (!labels.length || !group.clientWidth) return;
+
+        group.style.removeProperty('--ms-label-size');
+        const defaultSize = parseFloat(getComputedStyle(labels[0]).fontSize);
+        // Measure the space left after flex layout accounts for padding and the checkmark.
+        let available = 0;
+        let required = 0;
+        for (const label of labels) {
+            available += label.clientWidth;
+            required += label.scrollWidth;
+        }
+        if (required > available) {
+            const size = Math.max(10, Math.floor(defaultSize * available / required * 2) / 2);
+            group.style.setProperty('--ms-label-size', size + 'px');
+        }
+    }
+
     function selectMirrorSegment(form, group, btn) {
         if (!btn) return;
         const buttons = group.querySelectorAll('.msSegmentBtn');
@@ -452,6 +471,7 @@
         }
         const versionSelect = form.querySelector('.selectSource');
         const versionId = normalizeId(versionSelect?.value || getCurrentItemIdFromUrl() || '');
+        fitMirrorLabels(group);
         const id = btn.dataset.msSourceId || '';
         const key = btn.dataset.msSourceKey || '';
         if (versionId && id) {
@@ -481,6 +501,9 @@
 
         const group = container.querySelector('.msSegmentedGroup');
         if (group) {
+            if (window.ResizeObserver) {
+                new ResizeObserver(() => fitMirrorLabels(group)).observe(group);
+            }
             group.addEventListener('click', event => {
                 const btn = event.target instanceof Element ? event.target.closest('.msSegmentBtn') : null;
                 if (btn && group.contains(btn)) {
@@ -608,6 +631,7 @@
         mirrorContainer.classList.remove('hide');
         // Ensure trackSelections form is visible even if Jellyfin hid it for a single-version item.
         form.classList.remove('hide');
+        fitMirrorLabels(mirrorGroup);
     }
 
     function normalizeResponse(raw) {
@@ -1014,6 +1038,82 @@
         }, true);
     }
 
+    function extractOsdVersionTabText(versionBtn, activeOpt) {
+        const labelEl = versionBtn.querySelector('.playbackOptionsChoiceLabel');
+        if (!labelEl) {
+            const fallback = versionBtn.textContent?.trim() || '';
+            return { summary: fallback, fullName: fallback };
+        }
+
+        const badgeText = labelEl.querySelector('.optionLabelBadge')?.textContent?.trim() || '';
+        const headlineText = Array.from(labelEl.childNodes)
+            .filter(node => node.nodeType === Node.TEXT_NODE)
+            .map(node => node.textContent || '')
+            .join(' ')
+            .trim();
+
+        const infoEl = labelEl.querySelector('.playbackVersionInfo');
+        const infoInner = infoEl?.querySelector('span') || infoEl;
+        const infoText = infoInner
+            ? Array.from(infoInner.childNodes)
+                .filter(node => node.nodeType === Node.TEXT_NODE)
+                .map(node => node.textContent || '')
+                .join(' ')
+                .trim()
+            : '';
+
+        const sourceLabel = (activeOpt?.Label || activeOpt?.Key || '').trim();
+        const leadLabel = sourceLabel || badgeText;
+        const headlineFirst = headlineText.split(' · ').map(s => s.trim()).filter(Boolean)[0] || '';
+        const firstInfo = infoText.split(' · ')[0]?.trim() || '';
+        const codec = firstInfo.split(/\s+/)[0] || '';
+
+        const summary = [...new Set([leadLabel, headlineFirst, codec].filter(Boolean))].join(' · ')
+            || headlineText
+            || firstInfo
+            || (versionBtn.textContent?.trim() || '');
+        const fullName = [leadLabel, headlineText, infoText].filter(Boolean).join(' · ') || summary;
+
+        return { summary, fullName };
+    }
+
+    function syncOsdVersionTab(panel, activeVersionBtn, activeOpt) {
+        const versionTab = panel.querySelector('.playbackOptionsTab[data-group="version"]');
+        const tabValueEl = versionTab?.querySelector('.playbackOptionsTabValue');
+        if (!versionTab || !tabValueEl || !activeVersionBtn) return;
+
+        const { summary, fullName } = extractOsdVersionTabText(activeVersionBtn, activeOpt);
+        if (!summary) return;
+
+        const textTarget = tabValueEl.querySelector(':scope > span') || tabValueEl;
+        const currentText = Array.from(textTarget.childNodes)
+            .filter(node => node.nodeType === Node.TEXT_NODE)
+            .map(node => node.textContent || '')
+            .join('');
+        if (currentText !== summary) {
+            const copyEl = textTarget.firstElementChild;
+            if (copyEl) {
+                const firstTextNode = Array.from(textTarget.childNodes).find(node => node.nodeType === Node.TEXT_NODE);
+                if (firstTextNode) {
+                    firstTextNode.nodeValue = summary;
+                } else {
+                    textTarget.insertBefore(document.createTextNode(summary), copyEl);
+                }
+                copyEl.textContent = summary;
+            } else {
+                textTarget.textContent = summary;
+            }
+        }
+        if (versionTab.title !== fullName) {
+            versionTab.title = fullName;
+        }
+        const groupLabel = versionTab.querySelector('.playbackOptionsGroupLabel')?.textContent?.trim() || '版本';
+        const nextAria = `${groupLabel}: ${fullName}`;
+        if (versionTab.getAttribute('aria-label') !== nextAria) {
+            versionTab.setAttribute('aria-label', nextAria);
+        }
+    }
+
     function renderOsdSources(panel, versionColumn, itemId, data) {
         bindOsdPanelInterceptor(panel);
 
@@ -1029,13 +1129,18 @@
         // Highlight the matching native version button when a virtual mirror source is playing.
         const versionButtons = Array.from(versionColumn.querySelectorAll('.playbackOptionsChoice[data-group="version"][data-value]'));
         const hasPressedVersion = versionButtons.some(btn => btn.getAttribute('aria-pressed') === 'true');
-        if (!hasPressedVersion && activeVersionId) {
-            for (const btn of versionButtons) {
-                if (normalizeId(btn.dataset.value) === activeVersionId) {
-                    btn.setAttribute('aria-pressed', 'true');
-                    break;
-                }
-            }
+        const activeVersionBtn = activeVersionId
+            ? versionButtons.find(btn => normalizeId(btn.dataset.value) === activeVersionId) || null
+            : null;
+        if (!hasPressedVersion && activeVersionBtn) {
+            activeVersionBtn.setAttribute('aria-pressed', 'true');
+        }
+        const activeOptions = activeVersionId ? data.Versions[activeVersionId] : null;
+        const activeOpt = Array.isArray(activeOptions)
+            ? activeOptions.find(o => o.Id === activeSourceId) || null
+            : null;
+        if (activeVersionBtn && (!hasPressedVersion || (activeSourceId && activeSourceId !== 'primary'))) {
+            syncOsdVersionTab(panel, activeVersionBtn, activeOpt);
         }
 
         // Case 1: Single version with multiple sources -> replace version list with source list + video info header.
