@@ -224,6 +224,12 @@ public sealed partial class WebDavProxyService : IDisposable
             rewrittenDestination = destUri.AbsoluteUri;
         }
 
+        var maxRequestBodySizeFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (maxRequestBodySizeFeature is { IsReadOnly: false })
+        {
+            maxRequestBodySizeFeature.MaxRequestBodySize = null;
+        }
+
         var timeoutSeconds = Math.Clamp(config.TimeoutSeconds <= 0 ? 30 : config.TimeoutSeconds, 1, 300);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));

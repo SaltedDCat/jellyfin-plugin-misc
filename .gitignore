@@ -1,3 +1,5 @@
 /jellyfin-test/
+/jellyfin-src/
+/AGENTS.md
 **/bin/
 **/obj/

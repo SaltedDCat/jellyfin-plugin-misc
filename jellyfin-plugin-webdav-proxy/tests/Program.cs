@@ -443,6 +443,33 @@ static async Task RunUnitTestsAsync()
         var extRedir = await controller.Test(new("https://dav.example.com/dav/"), default);
         Assert(!extRedir.Success && extRedir.Message.Contains("跨域"), "External redirect should fail");
     }
+
+    // 9. Request body size limit feature disabled only for valid proxied requests
+    {
+        handler.Reset();
+        var (ctx, _) = CreateContext("PUT", "/WebDavProxy/pass/upload.bin");
+        var limitFeature = new TestMaxRequestBodySizeFeature { MaxRequestBodySize = 1024 * 1024 };
+        ctx.Features.Set<IHttpMaxRequestBodySizeFeature>(limitFeature);
+        await service.HandleAsync(ctx, config);
+        Assert(ctx.Response.StatusCode == 200 && limitFeature.MaxRequestBodySize is null,
+            "Valid proxied request should disable MaxRequestBodySize limit");
+
+        handler.Reset();
+        (ctx, _) = CreateContext("PUT", "/WebDavProxy/managed/upload.bin");
+        limitFeature = new TestMaxRequestBodySizeFeature { MaxRequestBodySize = 1024 * 1024 };
+        ctx.Features.Set<IHttpMaxRequestBodySizeFeature>(limitFeature);
+        await service.HandleAsync(ctx, config);
+        Assert(ctx.Response.StatusCode == 401 && limitFeature.MaxRequestBodySize == 1024 * 1024,
+            "Unauthorized request must leave MaxRequestBodySize unchanged");
+
+        handler.Reset();
+        (ctx, _) = CreateContext("PUT", "/WebDavProxy/unknown/upload.bin");
+        limitFeature = new TestMaxRequestBodySizeFeature { MaxRequestBodySize = 1024 * 1024 };
+        ctx.Features.Set<IHttpMaxRequestBodySizeFeature>(limitFeature);
+        await service.HandleAsync(ctx, config);
+        Assert(ctx.Response.StatusCode == 404 && limitFeature.MaxRequestBodySize == 1024 * 1024,
+            "Unknown route request must leave MaxRequestBodySize unchanged");
+    }
 }
 
 static async Task RunLoopbackIntegrationTestAsync()
@@ -452,6 +479,7 @@ static async Task RunLoopbackIntegrationTestAsync()
 
     var upstreamBuilder = WebApplication.CreateSlimBuilder();
     upstreamBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+    upstreamBuilder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = null);
     await using var upstreamApp = upstreamBuilder.Build();
     upstreamApp.Run(async ctx =>
     {
@@ -551,6 +579,7 @@ static async Task RunLoopbackIntegrationTestAsync()
 
     var proxyBuilder = WebApplication.CreateSlimBuilder();
     proxyBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+    proxyBuilder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1024 * 1024);
     await using var proxyApp = proxyBuilder.Build();
     proxyApp.Use(async (ctx, next) =>
     {
@@ -616,6 +645,32 @@ static async Task RunLoopbackIntegrationTestAsync()
         Assert((int)r.StatusCode == 207 && xml.Contains("<D:href>/WebDavProxy/danmaku/data.json</D:href>"),
             "Loopback PROPFIND should rewrite href: " + xml);
     }
+
+    // PUT & GET 2 MiB payload through proxy despite Kestrel's 1 MiB server limit
+    {
+        var largePayload = new byte[2 * 1024 * 1024];
+        new Random(42).NextBytes(largePayload);
+
+        using (var put = new HttpRequestMessage(HttpMethod.Put, "/WebDavProxy/danmaku/large.bin")
+        {
+            Content = new ByteArrayContent(largePayload)
+        })
+        {
+            put.Headers.Authorization = proxyAuth;
+            using var r = await client.SendAsync(put);
+            Assert(r.StatusCode == HttpStatusCode.Created,
+                $"Loopback 2 MiB PUT should return 201, got {(int)r.StatusCode}");
+        }
+
+        using (var get = new HttpRequestMessage(HttpMethod.Get, "/WebDavProxy/danmaku/large.bin"))
+        {
+            get.Headers.Authorization = proxyAuth;
+            using var r = await client.SendAsync(get);
+            var received = await r.Content.ReadAsByteArrayAsync();
+            Assert(r.StatusCode == HttpStatusCode.OK && received.Length == largePayload.Length && received.AsSpan().SequenceEqual(largePayload),
+                "Loopback 2 MiB GET payload mismatch");
+        }
+    }
 }
 
 await RunUnitTestsAsync();
@@ -638,4 +693,10 @@ sealed class StubHandler : HttpMessageHandler
         Calls++;
         return Task.FromResult(Respond(request));
     }
+}
+
+sealed class TestMaxRequestBodySizeFeature : IHttpMaxRequestBodySizeFeature
+{
+    public bool IsReadOnly { get; init; }
+    public long? MaxRequestBodySize { get; set; }
 }
