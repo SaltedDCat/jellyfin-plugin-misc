@@ -14,7 +14,7 @@ For Jellyfin Server 12.1–12.4. Uses pure official public APIs and log capture 
 ## Installation and Usage
 
 1. Extract the release archive into a dedicated subdirectory under the Jellyfin plugins folder and restart Jellyfin.
-2. Open **Dashboard → SaltedDCat Scan Monitor** and trigger "Scan All Libraries" or manually refresh a library/item to see live processing events.
+2. Open **Dashboard → Scan Monitor** and trigger "Scan All Libraries" or manually refresh a library/item to see live processing events.
 3. The API endpoints `GET /ScanMonitor/Snapshot`, `GET /ScanMonitor/Events` (SSE), and `POST /ScanMonitor/Clear` all require administrator privileges (`RequiresElevation`).
 
 ## Notes and Limitations

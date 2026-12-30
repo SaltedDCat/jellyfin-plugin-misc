@@ -35,7 +35,7 @@ public sealed class Plugin : BasePlugin<Configuration>, IHasWebPages
         yield return new PluginPageInfo
         {
             Name = "scan-monitor",
-            DisplayName = Name,
+            DisplayName = "Scan Monitor",
             EmbeddedResourcePath = $"{GetType().Namespace}.config.html",
             EnableInMainMenu = true
         };
