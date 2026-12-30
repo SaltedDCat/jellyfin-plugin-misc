@@ -15,7 +15,7 @@
 4. **原生接口 + 轻量 Web 注入**：
    - 使用官方 `IMediaSourceProvider` 提供虚拟镜像 `MediaSource`。
    - 提供 `GET /MultiSource/Items/{itemId}` 返回按版本分组的播放源清单。
-   - 向 Jellyfin Web 注入轻量 `multi-source-web.js`，在详情页添加独立的“播放源”下拉框并在播放时向 `PlaybackInfo` 附带所选源参数，由服务端中间件透明改写 `MediaSourceId`。
+   - 向 Jellyfin Web 注入轻量 `multi-source-web.js`，在详情页“版本”下方与视频播放器 OSD 的“版本”栏内添加独立的“播放源”选择入口，并在播放时向 `PlaybackInfo` 附带所选源参数，由服务端中间件透明改写 `MediaSourceId`。
    - 自动将对虚拟镜像 ID 的 `GET /Items/{mirrorId}` 请求回落至主版本，避免前端 404 并保留章节与 Trickplay 预览图。
 
 ## `.nstrm` 命名与格式
