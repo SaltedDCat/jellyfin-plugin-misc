@@ -3,7 +3,7 @@
   "name": "SaltedDCat No Person Avatar",
   "description": "禁止 Jellyfin 保存演职员头像，并提供一键清理已有演职员图片功能。",
   "targetAbi": "12.1.0.0",
-  "version": "0.1.0.0",
+  "version": "0.1.0.1",
   "status": "Active",
   "autoUpdate": false,
   "assemblies": [

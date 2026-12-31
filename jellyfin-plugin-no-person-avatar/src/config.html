@@ -60,7 +60,7 @@
                 value /= 1024;
                 unit++;
             }
-            return unit === 0 ? `${Math.round(value)} B` : `${value.toFixed(2)} ${units[unit]}`;
+            return unit === 0 ? (Math.round(value) + ' B') : (value.toFixed(2) + ' ' + units[unit]);
         }
 
         async function loadStats() {
