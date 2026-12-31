@@ -408,6 +408,9 @@
                         <div class="fieldDescription">超过上限时自动淘汰最早的记录，避免全量扫描占用过多内存。</div>
                     </div>
                     <div class="checkboxContainer">
+                        <label><input is="emby-checkbox" type="checkbox" name="ShowAvatarProgress" checked><span>扫描媒体库时，在管理员右上角头像周围显示进度环</span></label>
+                    </div>
+                    <div class="checkboxContainer">
                         <label><input is="emby-checkbox" type="checkbox" name="CaptureLogs"><span>捕获扫描与预览图（Trickplay）相关的日志（包含 Warning / Error）</span></label>
                     </div>
                     <div class="checkboxContainer">
@@ -1074,6 +1077,7 @@
                 config = await ApiClient.getPluginConfiguration(pluginId);
                 settingsForm.elements.MaxEntries.value = config.MaxEntries ?? 2000;
                 settingsForm.elements.CaptureLogs.checked = config.CaptureLogs !== false;
+                settingsForm.elements.ShowAvatarProgress.checked = config.ShowAvatarProgress !== false;
                 settingsForm.elements.IncludeUnchanged.checked = Boolean(config.IncludeUnchanged);
             } catch {
                 saveStatus.textContent = '读取配置失败';
@@ -1127,11 +1131,13 @@
             const maxVal = parseInt(settingsForm.elements.MaxEntries.value, 10);
             config.MaxEntries = Number.isFinite(maxVal) ? Math.max(100, Math.min(20000, maxVal)) : 2000;
             config.CaptureLogs = settingsForm.elements.CaptureLogs.checked;
+            config.ShowAvatarProgress = settingsForm.elements.ShowAvatarProgress.checked;
             config.IncludeUnchanged = settingsForm.elements.IncludeUnchanged.checked;
             saveBtn.disabled = true;
             saveStatus.textContent = '保存中…';
             try {
                 const res = await ApiClient.updatePluginConfiguration(pluginId, config);
+                window.top.postMessage("scan-monitor-settings-saved", location.origin);
                 saveStatus.textContent = '已保存';
                 if (typeof Dashboard !== 'undefined' && Dashboard.processPluginConfigurationUpdateResult) {
                     Dashboard.processPluginConfigurationUpdateResult(res);

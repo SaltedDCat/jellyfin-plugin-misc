@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
@@ -16,6 +17,7 @@ public sealed class Configuration : BasePluginConfiguration
 {
     public int MaxEntries { get; set; } = 2000;
     public bool CaptureLogs { get; set; } = true;
+    public bool ShowAvatarProgress { get; set; } = true;
     public bool IncludeUnchanged { get; set; } = false;
 }
 
@@ -47,6 +49,7 @@ public sealed class Services : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection services, IServerApplicationHost applicationHost)
     {
         services.AddSingleton<ScanStateStore>();
+        services.AddTransient<IStartupFilter, AvatarProgressWeb>();
         services.AddSingleton<ILoggerProvider, ScanLogProvider>();
         services.AddHostedService<ScanMonitorService>();
     }

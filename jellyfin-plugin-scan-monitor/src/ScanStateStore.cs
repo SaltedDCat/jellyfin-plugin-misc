@@ -779,6 +779,14 @@ public sealed class ScanStateStore
         return removed;
     }
 
+    internal TaskStatusSnapshot GetScanTask()
+    {
+        lock (_gate)
+        {
+            return _taskStatus;
+        }
+    }
+
     internal void SyncScanRunning(bool isScanRunning)
     {
         string? stateJson = null;
@@ -792,7 +800,8 @@ public sealed class ScanStateStore
             _taskStatus = _taskStatus with
             {
                 IsScanRunning = isScanRunning,
-                State = isScanRunning ? "Running" : "Idle"
+                State = isScanRunning ? "Running" : "Idle",
+                Progress = isScanRunning ? null : _taskStatus.Progress
             };
             stateJson = BuildThrottledStateJsonLocked(force: true);
         }

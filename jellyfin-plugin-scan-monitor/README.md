@@ -4,6 +4,7 @@ For Jellyfin Server 12.1–12.4. Uses pure official public APIs and log capture 
 
 ## Features
 
+- **Avatar progress**: Administrators using the server-hosted Jellyfin Web client see a theme-aware progress ring during library scans. Toggle it in Scan Monitor settings (enabled by default). Reload the web client after updating the plugin.
 - **Scan Task Overview**: Displays real-time status, percentage progress, running/last-completed timestamps, and latest error details for the global `RefreshLibrary` scan task.
 - **Active Refreshes**: Subscribes to `IProviderManager.RefreshStarted` / `RefreshProgress` / `RefreshCompleted` to show items currently refreshing, their library, path, percentage progress, and live elapsed time (yellow after 10 minutes, red after 30 minutes).
 - **Change Results and Filtering**: Subscribes to `ILibraryManager.ItemAdded` / `ItemUpdated` / `ItemRemoved`, with filters by event type (Added/Updated/Removed/Refresh start & end/Warnings or errors only), library, and keyword.
@@ -15,7 +16,7 @@ For Jellyfin Server 12.1–12.4. Uses pure official public APIs and log capture 
 
 1. Extract the release archive into a dedicated subdirectory under the Jellyfin plugins folder and restart Jellyfin.
 2. Open **Dashboard → Scan Monitor** and trigger "Scan All Libraries" or manually refresh a library/item to see live processing events.
-3. The API endpoints `GET /ScanMonitor/Snapshot`, `GET /ScanMonitor/Events` (SSE), and `POST /ScanMonitor/Clear` all require administrator privileges (`RequiresElevation`).
+3. The API endpoints `GET /ScanMonitor/AvatarProgress`, `GET /ScanMonitor/Snapshot`, `GET /ScanMonitor/Events` (SSE), and `POST /ScanMonitor/Clear` all require administrator privileges (`RequiresElevation`).
 
 ## Notes and Limitations
 

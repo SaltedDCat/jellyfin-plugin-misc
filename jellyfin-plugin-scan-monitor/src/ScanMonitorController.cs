@@ -13,6 +13,16 @@ public sealed class ScanMonitorController(ScanStateStore store) : ControllerBase
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(15);
 
+    [HttpGet("AvatarProgress")]
+    [ResponseCache(NoStore = true)]
+    public IActionResult GetAvatarProgress()
+    {
+        var task = store.GetScanTask();
+        var enabled = Plugin.Settings.ShowAvatarProgress;
+        var running = enabled && task.IsScanRunning;
+        return new JsonResult(new { enabled, running, progress = running ? task.Progress : null }, JsonOptions);
+    }
+
     [HttpGet("Snapshot")]
     public IActionResult GetSnapshot(
         [FromQuery] string? kind = null,
