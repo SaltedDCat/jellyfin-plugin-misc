@@ -1,0 +1,14 @@
+{
+  "slug": "page-cache",
+  "archivePrefix": "PageCache",
+  "category": "General",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.PageCache.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.PageCache.dll"
+  ]
+}
