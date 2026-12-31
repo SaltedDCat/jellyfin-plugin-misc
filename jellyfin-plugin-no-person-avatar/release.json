@@ -1,0 +1,14 @@
+{
+  "slug": "no-person-avatar",
+  "archivePrefix": "NoPersonAvatar",
+  "category": "Metadata",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.NoPersonAvatar.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.NoPersonAvatar.dll"
+  ]
+}

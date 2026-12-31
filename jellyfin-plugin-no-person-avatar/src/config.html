@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head><title>SaltedDCat No Person Avatar</title></head>
+<body>
+<div id="noPersonAvatarPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>SaltedDCat No Person Avatar</h2>
+            <form>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input is="emby-checkbox" type="checkbox" name="Enabled">
+                        <span>禁止保存演职员头像</span>
+                    </label>
+                    <div class="fieldDescription">开启后，阻止远程演职员图片刮削、禁止将演职员头像写入磁盘，并拦截浏览影片时按需下载远程头像 URL（包括 TMDB 和 NFO 中的头像链接）。修改保存后立即生效，无需重启服务器。</div>
+                </div>
+                <button is="emby-button" type="submit" class="raised button-submit block" disabled>保存</button>
+                <p id="saveStatus" role="status"></p>
+            </form>
+
+            <hr style="margin: 2em 0; border: 0; border-top: 1px solid rgba(255,255,255,0.12);" />
+
+            <h3>已有演职员图片统计与清理</h3>
+            <div id="statsPanel" style="line-height: 1.8; margin-bottom: 1em;">
+                <div>包含图片记录的演职员：<strong id="statPeopleWithImages">-</strong> 位</div>
+                <div>本地头像文件数：<strong id="statLocalFilesCount">-</strong> 个</div>
+                <div>本地头像占用空间：<strong id="statLocalFilesSize">-</strong></div>
+                <div>演职员元数据目录：<code id="statPeoplePath">-</code></div>
+            </div>
+            <div style="display: flex; gap: 0.75em; flex-wrap: wrap; margin-bottom: 0.75em;">
+                <button is="emby-button" type="button" id="refreshStats" class="raised">刷新统计</button>
+                <button is="emby-button" type="button" id="cleanupAvatars" class="raised button-cancel">一键清理已有演职员图片</button>
+            </div>
+            <div class="fieldDescription">清理会清空所有演职员数据库中的图片记录，删除演职员元数据目录下的图片文件（jpg/jpeg/png/webp/gif/bmp/tbn/avif）并移除产生的空目录，不会删除 person.nfo 等元数据文件。</div>
+            <p id="cleanupStatus" role="status"></p>
+        </div>
+    </div>
+    <script>
+    (function () {
+        const page = document.getElementById('noPersonAvatarPage');
+        const form = page.querySelector('form');
+        const saveBtn = form.querySelector('[type=submit]');
+        const enabledCheckbox = form.elements.Enabled;
+        const saveStatus = page.querySelector('#saveStatus');
+        const refreshBtn = page.querySelector('#refreshStats');
+        const cleanupBtn = page.querySelector('#cleanupAvatars');
+        const cleanupStatus = page.querySelector('#cleanupStatus');
+        const statPeople = page.querySelector('#statPeopleWithImages');
+        const statFiles = page.querySelector('#statLocalFilesCount');
+        const statSize = page.querySelector('#statLocalFilesSize');
+        const statPath = page.querySelector('#statPeoplePath');
+        const pluginId = '7c4e9a12-3b85-4f6d-a12c-9e4d5f8b2a10';
+        let config;
+
+        function formatBytes(bytes) {
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let value = Number(bytes) || 0;
+            let unit = 0;
+            while (value >= 1024 && unit < units.length - 1) {
+                value /= 1024;
+                unit++;
+            }
+            return unit === 0 ? `${Math.round(value)} B` : `${value.toFixed(2)} ${units[unit]}`;
+        }
+
+        async function loadStats() {
+            refreshBtn.disabled = true;
+            try {
+                const stats = await ApiClient.ajax({
+                    type: 'GET',
+                    url: ApiClient.getUrl('NoPersonAvatar/Stats'),
+                    dataType: 'json'
+                });
+                statPeople.textContent = stats.PeopleWithImages ?? stats.peopleWithImages ?? 0;
+                statFiles.textContent = stats.LocalFilesCount ?? stats.localFilesCount ?? 0;
+                statSize.textContent = formatBytes(stats.LocalFilesBytes ?? stats.localFilesBytes ?? 0);
+                statPath.textContent = stats.PeopleMetadataPath ?? stats.peopleMetadataPath ?? '-';
+            } catch {
+                statPeople.textContent = statFiles.textContent = statSize.textContent = statPath.textContent = '获取失败';
+            } finally {
+                refreshBtn.disabled = false;
+            }
+        }
+
+        page.addEventListener('pageshow', async () => {
+            saveBtn.disabled = true;
+            saveStatus.textContent = '';
+            cleanupStatus.textContent = '';
+            try {
+                config = await ApiClient.getPluginConfiguration(pluginId);
+                enabledCheckbox.checked = (config.Enabled ?? config.enabled) !== false;
+                saveBtn.disabled = false;
+            } catch {
+                saveStatus.textContent = '读取配置失败。';
+            }
+            await loadStats();
+        });
+
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!config) return;
+            config.Enabled = enabledCheckbox.checked;
+            saveBtn.disabled = true;
+            saveStatus.textContent = '正在保存…';
+            try {
+                const result = await ApiClient.updatePluginConfiguration(pluginId, config);
+                saveStatus.textContent = '';
+                Dashboard.processPluginConfigurationUpdateResult(result);
+            } catch {
+                saveStatus.textContent = '保存失败。';
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+
+        refreshBtn.addEventListener('click', loadStats);
+
+        cleanupBtn.addEventListener('click', async () => {
+            if (!confirm('确定要清除所有演职员的图片记录，并删除演职员元数据目录下的已有图片文件吗？此操作不可撤销（不会删除 person.nfo 等元数据文件）。')) {
+                return;
+            }
+            cleanupBtn.disabled = refreshBtn.disabled = saveBtn.disabled = true;
+            cleanupStatus.textContent = '正在清理演职员图片，请稍候…';
+            try {
+                const res = await ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('NoPersonAvatar/Cleanup'),
+                    dataType: 'json'
+                });
+                const ok = res.Success ?? res.success;
+                const msg = res.Message ?? res.message ?? (ok ? '清理完成。' : '清理失败。');
+                cleanupStatus.textContent = msg;
+                await loadStats();
+            } catch {
+                cleanupStatus.textContent = '清理请求失败，请检查 Jellyfin 连接和管理员权限。';
+            } finally {
+                cleanupBtn.disabled = refreshBtn.disabled = saveBtn.disabled = false;
+            }
+        });
+    })();
+    </script>
+</div>
+</body>
+</html>
