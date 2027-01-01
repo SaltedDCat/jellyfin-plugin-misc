@@ -62,9 +62,9 @@ internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager libr
         if (DateTime.UtcNow >= _nextPrune)
         {
             using var trim = Command("""
-                UPDATE state SET floor=max(floor,coalesce((SELECT max(seq) FROM changes WHERE time<unixepoch('-90 days')),0));
-                DELETE FROM changes WHERE time<unixepoch('-90 days');
-                DELETE FROM prewarm_profiles WHERE touched<unixepoch('-90 days');
+                UPDATE state SET floor=max(floor,coalesce((SELECT max(seq) FROM changes WHERE time<unixepoch('now','-90 days')),0));
+                DELETE FROM changes WHERE time<unixepoch('now','-90 days');
+                DELETE FROM prewarm_profiles WHERE touched<unixepoch('now','-90 days');
                 """);
             trim.ExecuteNonQuery();
             _nextPrune = DateTime.UtcNow.AddDays(1);
@@ -151,7 +151,7 @@ internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager libr
             Open();
             using var cmd = Command("""
                 SELECT user,profile,version,epoch FROM prewarm_profiles
-                WHERE touched>=unixepoch('-90 days') ORDER BY touched DESC
+                WHERE touched>=unixepoch('now','-90 days') ORDER BY touched DESC
                 """);
             using var reader = cmd.ExecuteReader();
             List<RegisteredArtworkProfile> profiles = [];
