@@ -17,6 +17,7 @@ namespace Jellyfin.Plugin.NoPersonAvatar;
 
 public sealed class Configuration : BasePluginConfiguration
 {
+    public bool ImagePrewarmEnabled { get; set; } = true;
     public bool ImageSyncEnabled { get; set; } = true;
     public bool Enabled { get; set; } = true;
 }
@@ -60,6 +61,8 @@ public sealed class Services : IPluginServiceRegistrator
         services.AddSingleton<ImageJournal>();
         services.AddHostedService(sp => sp.GetRequiredService<ImageJournal>());
         services.AddSingleton<ImageCatalog>();
+        services.AddSingleton<ImagePrewarmService>();
+        services.AddHostedService(sp => sp.GetRequiredService<ImagePrewarmService>());
         services.AddSingleton<PersonAvatarCleanupService>();
         services.AddSingleton<NoPersonAvatarImageFilter>();
         services.PostConfigure<MvcOptions>(options => options.Filters.AddService<NoPersonAvatarImageFilter>());

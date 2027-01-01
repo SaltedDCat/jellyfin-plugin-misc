@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Library;
@@ -44,6 +45,9 @@ internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager libr
                 INSERT INTO state SELECT hex(randomblob(16)),0 WHERE NOT EXISTS (SELECT 1 FROM state);
                 CREATE TABLE IF NOT EXISTS seen (
                     user TEXT, id TEXT, artist INTEGER, PRIMARY KEY(user,id)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS prewarm_profiles (
+                    user TEXT, profile TEXT, touched INTEGER, version INTEGER, epoch TEXT,
+                    PRIMARY KEY(user,profile)) WITHOUT ROWID;
                 """);
             init.ExecuteNonQuery();
         }
@@ -60,6 +64,7 @@ internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager libr
             using var trim = Command("""
                 UPDATE state SET floor=max(floor,coalesce((SELECT max(seq) FROM changes WHERE time<unixepoch('-90 days')),0));
                 DELETE FROM changes WHERE time<unixepoch('-90 days');
+                DELETE FROM prewarm_profiles WHERE touched<unixepoch('-90 days');
                 """);
             trim.ExecuteNonQuery();
             _nextPrune = DateTime.UtcNow.AddDays(1);
@@ -114,6 +119,69 @@ internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager libr
             }
 
             return (epoch, floor, version, ids, music);
+        }
+    }
+
+    public void RegisterProfile(Guid user, ArtworkProfile profile)
+    {
+        lock (_gate)
+        {
+            Open();
+            using var transaction = _connection!.BeginTransaction();
+            using var cmd = Command("""
+                INSERT INTO prewarm_profiles(user,profile,touched,version,epoch)
+                SELECT $user,$profile,unixepoch(),floor,epoch FROM state
+                WHERE true ON CONFLICT(user,profile) DO UPDATE SET touched=unixepoch();
+                DELETE FROM prewarm_profiles WHERE user=$user AND profile NOT IN (
+                    SELECT profile FROM prewarm_profiles WHERE user=$user
+                    ORDER BY (profile=$profile) DESC,touched DESC LIMIT 3);
+                """);
+            cmd.Transaction = transaction;
+            cmd.Parameters.AddWithValue("$user", user.ToString("N"));
+            cmd.Parameters.AddWithValue("$profile", JsonSerializer.Serialize(profile));
+            cmd.ExecuteNonQuery();
+            transaction.Commit();
+        }
+    }
+
+    public List<RegisteredArtworkProfile> GetProfiles()
+    {
+        lock (_gate)
+        {
+            Open();
+            using var cmd = Command("""
+                SELECT user,profile,version,epoch FROM prewarm_profiles
+                WHERE touched>=unixepoch('-90 days') ORDER BY touched DESC
+                """);
+            using var reader = cmd.ExecuteReader();
+            List<RegisteredArtworkProfile> profiles = [];
+            while (reader.Read())
+            {
+                var json = reader.GetString(1);
+                if (JsonSerializer.Deserialize<ArtworkProfile>(json) is { } profile)
+                    profiles.Add(new(Guid.Parse(reader.GetString(0)), json, profile, reader.GetInt64(2), reader.GetString(3)));
+            }
+
+            return profiles;
+        }
+    }
+
+    public void AdvanceProfile(RegisteredArtworkProfile profile, long version, string epoch)
+    {
+        lock (_gate)
+        {
+            Open();
+            using var cmd = Command("""
+                UPDATE prewarm_profiles SET version=$version,epoch=$epoch
+                WHERE user=$user AND profile=$profile AND version=$previous AND epoch=$previousEpoch
+                """);
+            cmd.Parameters.AddWithValue("$user", profile.User.ToString("N"));
+            cmd.Parameters.AddWithValue("$profile", profile.Key);
+            cmd.Parameters.AddWithValue("$version", version);
+            cmd.Parameters.AddWithValue("$epoch", epoch);
+            cmd.Parameters.AddWithValue("$previous", profile.Version);
+            cmd.Parameters.AddWithValue("$previousEpoch", profile.Epoch);
+            cmd.ExecuteNonQuery();
         }
     }
 

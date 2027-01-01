@@ -15,7 +15,7 @@ namespace Jellyfin.Plugin.NoPersonAvatar;
 internal sealed record Artwork(string Type, int Index, string Tag, int Width, int Height);
 internal sealed record ImageEntry(string Id, string Kind, List<Artwork> Images);
 internal sealed record ImagePage(string Scope, long Version, int Total, string? Page, IEnumerable<ImageEntry> Items);
-internal sealed record Snapshot(Guid Owner, string Scope, long Version, bool Full, Guid[] Ids,
+internal sealed record Snapshot(Guid Owner, string Scope, long Version, bool Full, Guid[] Ids, bool Prewarm,
     Dictionary<Guid, BaseItem> Artists, int Offset);
 
 internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor processor, ImageJournal journal,
@@ -52,7 +52,7 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
 
     public long Version => journal.Read(null).Version;
 
-    public ImagePage? Read(Account user, long? since, string? scope, string? page)
+    public ImagePage? Read(Account user, long? since, string? scope, string? page, bool prewarm = false)
     {
         var roots = library.GetUserRootFolder().GetChildren(user, true).OfType<CollectionFolder>()
             .Where(f => f.CollectionType is null or CollectionType.unknown or CollectionType.movies or
@@ -78,12 +78,12 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
         if (page != null)
         {
             if (!cache.TryGetValue("utilities:" + page, out Snapshot? saved) || saved == null ||
-                saved.Owner != user.Id || saved.Scope != current || saved.Full != (since == null)) return null;
+                saved.Owner != user.Id || saved.Scope != current || saved.Full != (since == null) || saved.Prewarm != prewarm) return null;
             snapshot = saved;
         }
         else
         {
-            if (since.HasValue && (scope != current || since < log.Floor || since > log.Version)) return null;
+            if (since.HasValue && ((!prewarm && scope != current) || since < log.Floor || since > log.Version)) return null;
             var ids = log.Ids;
             Dictionary<Guid, BaseItem> artists = [];
             if (!since.HasValue && roots.Length > 0) ids.UnionWith(library.GetItemIds(query));
@@ -99,7 +99,7 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
                 };
                 foreach (var artist in library.GetAllArtists(music).Items)
                     artists[artist.Item.Id] = artist.Item;
-                if (since.HasValue)
+                if (since.HasValue && !prewarm)
                 {
                     var changedArtists = journal.KnownArtists(user.Id);
                     changedArtists.SymmetricExceptWith(artists.Keys);
@@ -108,7 +108,7 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
                 else ids.UnionWith(artists.Keys);
             }
 
-            snapshot = new(user.Id, current, log.Version, since == null, ids.ToArray(), artists, 0);
+            snapshot = new(user.Id, current, log.Version, since == null, ids.ToArray(), prewarm, artists, 0);
         }
 
         var batch = snapshot.Ids.Skip(snapshot.Offset).Take(200).ToArray();
@@ -121,9 +121,12 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
                 if (snapshot.Artists.TryGetValue(id, out var artist)) entries[id] = Describe(artist);
         }
 
-        var missing = journal.Remember(user.Id, batch, entries);
-        if (!snapshot.Full)
-            foreach (var id in missing) entries[id] = new(id.ToString("N"), "Removed", []);
+        if (!prewarm)
+        {
+            var missing = journal.Remember(user.Id, batch, entries);
+            if (!snapshot.Full)
+                foreach (var id in missing) entries[id] = new(id.ToString("N"), "Removed", []);
+        }
 
         var offset = snapshot.Offset + batch.Length;
         string? next = null;
@@ -153,7 +156,16 @@ public sealed class ImageSyncController(IUserManager users, IServiceProvider ser
     {
         if (CurrentUser() == null) return Forbid();
         var enabled = Plugin.Settings.ImageSyncEnabled;
-        return Ok(new { Protocol = 1, Enabled = enabled, Version = enabled ? Catalog.Version : 0 });
+        return Ok(new { Protocol = 1, Enabled = enabled, AcceptsProfiles = enabled, Version = enabled ? Catalog.Version : 0 });
+    }
+
+    [HttpPost("Profile")]
+    public IActionResult RegisterProfile([FromBody] ArtworkProfile profile)
+    {
+        if (!Plugin.Settings.ImageSyncEnabled || CurrentUser() is not { } user) return Forbid();
+        if (!profile.IsValid) return BadRequest("Invalid artwork profile.");
+        ((ImagePrewarmService)services.GetService(typeof(ImagePrewarmService))!).Register(user.Id, profile);
+        return NoContent();
     }
 
     [HttpGet("Manifest")]

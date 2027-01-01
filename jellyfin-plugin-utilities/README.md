@@ -10,6 +10,12 @@ In a compatible Android client, open **Downloads & Cache** to sync artwork for m
 
 Authenticated clients can use `GET /Utilities/ImageSync/Status`, `GET /Utilities/ImageSync/Manifest`, and `GET /Utilities/ImageSync/Changes?since=<version>&scope=<scope>`. Pass the returned `page` token for subsequent pages. Each item carries its full current image set. An empty set removes its cached images. Save the version after processing all pages. On HTTP 409, restart expired pagination or reconcile with a fresh manifest if the scope changed or the saved version falls outside the 90-day change window.
 
+### Background prewarming
+
+Enable **后台预热同步图片** on the plugin configuration page to prewarm artwork for registered Android display profiles. The plugin processes additions and changes during media library scans and runs another pass when a scan finishes. The **预热已有媒体图片** scheduled task fills in older artwork. It runs daily at 03:00 by default and can also be started manually. Changes take priority over the older artwork.
+
+Prewarmed files live in `utilities-image-sync` under Jellyfin’s configured transcoding directory and expire through its normal transcoding cleanup. The plugin page reports the staged file count, size, and latest write time. Android keeps using the standard image endpoints and starts downloading immediately.
+
 ## Person avatars
 
 The avatar setting blocks remote person artwork discovery, downloads, and saves. View avatar counts and disk usage in the settings, or run the cleanup to clear person image records and delete avatar files under `metadata/People`. Cleanup preserves files such as `person.nfo`.

@@ -41,37 +41,21 @@ public sealed class ImagePrewarmController(ILibraryManager library, IImageProces
         foreach (var request in requests.Distinct())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var item = library.GetItemById(request.Id);
-            var image = item?.GetImageInfo(request.Type, request.Index);
-            if (item is null || Array.IndexOf(ImageCatalog.Types, item.GetBaseItemKind()) < 0 ||
-                image is null || !image.IsLocalFile ||
-                !string.Equals(processor.GetImageCacheTag(item, image), request.Tag, StringComparison.Ordinal))
-            {
-                skipped++;
-                continue;
-            }
-
-            var options = new ImageProcessingOptions
-            {
-                Item = item,
-                ItemId = request.Id,
-                Image = image,
-                ImageIndex = request.Index,
-                Quality = request.Quality,
-                FillWidth = request.FillWidth,
-                FillHeight = request.FillHeight,
-                MaxWidth = request.MaxWidth,
-                Height = request.Height,
-                SupportedOutputFormats = AndroidFormats,
-            };
-            if (await cache.PrewarmAsync(options, cancellationToken).ConfigureAwait(false)) staged++;
+            if (await cache.StageAsync(library, request, cancellationToken).ConfigureAwait(false)) staged++;
             else skipped++;
         }
 
         return Ok(new { Staged = staged, Skipped = skipped });
     }
 
-    private static bool Valid(ImagePrewarmRequest? request)
+    [HttpGet("Status")]
+    public IActionResult Status()
+    {
+        var stats = ((PrewarmedImageProcessor)processor).Stats();
+        return Ok(new { Enabled = ImagePrewarmService.Enabled, stats.Files, stats.Bytes, LastUpdatedUtc = stats.Updated });
+    }
+
+    internal static bool Valid(ImagePrewarmRequest? request)
     {
         if (request is null || request.Id == Guid.Empty || string.IsNullOrWhiteSpace(request.Tag) ||
             request.Tag.Length > 128 || request.Index < 0 || request.Quality is < 1 or > 100 ||
@@ -110,7 +94,69 @@ internal sealed class PrewarmedImageProcessor(
         return inner.ProcessImage(options);
     }
 
-    internal async Task<bool> PrewarmAsync(ImageProcessingOptions options, CancellationToken cancellationToken)
+    internal Task<bool> StageAsync(ILibraryManager library, ImagePrewarmRequest request, CancellationToken cancellationToken)
+    {
+        var item = library.GetItemById(request.Id);
+        var image = item?.GetImageInfo(request.Type, request.Index);
+        if (item is null || Array.IndexOf(ImageCatalog.Types, item.GetBaseItemKind()) < 0 ||
+            image is null || !image.IsLocalFile ||
+            !string.Equals(inner.GetImageCacheTag(item, image), request.Tag, StringComparison.Ordinal))
+            return Task.FromResult(false);
+
+        return PrewarmAsync(new ImageProcessingOptions
+        {
+            Item = item,
+            ItemId = request.Id,
+            Image = image,
+            ImageIndex = request.Index,
+            Quality = request.Quality,
+            FillWidth = request.FillWidth,
+            FillHeight = request.FillHeight,
+            MaxWidth = request.MaxWidth,
+            Height = request.Height,
+            SupportedOutputFormats = ImagePrewarmController.AndroidFormats,
+        }, cancellationToken);
+    }
+
+    internal (int Files, long Bytes, DateTime? Updated) Stats()
+    {
+        int count = 0;
+        long bytes = 0;
+        DateTime? updated = null;
+        var root = GetStageRoot();
+        if (!Directory.Exists(root)) return (count, bytes, updated);
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        try
+        {
+            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", options))
+            {
+                if (!Formats.Any(format => format.Extension == file.Extension) || !file.Exists) continue;
+                try
+                {
+                    bytes += file.Length;
+                    count++;
+                    if (updated is null || file.LastWriteTimeUtc > updated) updated = file.LastWriteTimeUtc;
+                }
+                catch (FileNotFoundException)
+                {
+                    // The transcoding cleanup can remove a staged file during enumeration.
+                }
+            }
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // The transcoding cleanup can also remove empty staging directories.
+        }
+
+        return (count, bytes, updated);
+    }
+
+    private async Task<bool> PrewarmAsync(ImageProcessingOptions options, CancellationToken cancellationToken)
     {
         var transcodePath = configuration.GetTranscodePath();
         if (StagePath(options, transcodePath) is not { } destination) return false;
@@ -177,10 +223,15 @@ internal sealed class PrewarmedImageProcessor(
             options.RequiresAutoOrientation,
         });
         var key = Convert.ToHexStringLower(SHA256.HashData(data));
+        return Path.Combine(GetStageRoot(transcodePath), key[..2], key);
+    }
+
+    private string GetStageRoot(string? transcodePath = null)
+    {
         transcodePath ??= configuration.GetEncodingOptions().TranscodingTempPath;
         if (string.IsNullOrEmpty(transcodePath))
             transcodePath = Path.Combine(configuration.CommonApplicationPaths.CachePath, "transcodes");
-        return Path.Combine(transcodePath, CacheDirectory, key[..2], key);
+        return Path.Combine(transcodePath, CacheDirectory);
     }
 
     private static (string Path, string Mime, DateTime DateModified)? Find(string destination)

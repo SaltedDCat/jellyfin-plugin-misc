@@ -15,6 +15,16 @@
                     </label>
                     <div class="fieldDescription">为登录用户提供可访问的媒体图片清单及最近 90 天的变化记录。请在 Android 客户端的“下载与缓存”中手动开始同步。照片和演职员头像始终排除。</div>
                 </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input is="emby-checkbox" type="checkbox" name="ImagePrewarmEnabled">
+                        <span>后台预热同步图片</span>
+                    </label>
+                    <div class="fieldDescription">按 Android 登记的尺寸配置，优先预热媒体库扫描新增和变更的图片。可在计划任务中运行「预热已有媒体图片」。预热文件暂存在转码目录。</div>
+                </div>
+                <div>预热仓库：<strong id="statPrewarmSize">-</strong></div>
+                <div>最后更新时间：<strong id="statPrewarmUpdated">-</strong></div>
+                <button is="emby-button" type="button" id="refreshPrewarm" class="raised">刷新预热状态</button>
                 <h3>演职员头像</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
@@ -49,6 +59,9 @@
         const page = document.getElementById('noPersonAvatarPage');
         const form = page.querySelector('form');
         const saveBtn = form.querySelector('[type=submit]');
+        const prewarmRefresh = page.querySelector('#refreshPrewarm');
+        const prewarmSize = page.querySelector('#statPrewarmSize');
+        const prewarmUpdated = page.querySelector('#statPrewarmUpdated');
         const enabledCheckbox = form.elements.Enabled;
         const saveStatus = page.querySelector('#saveStatus');
         const refreshBtn = page.querySelector('#refreshStats');
@@ -70,6 +83,26 @@
                 unit++;
             }
             return unit === 0 ? (Math.round(value) + ' B') : (value.toFixed(2) + ' ' + units[unit]);
+        }
+
+        async function loadPrewarmStats() {
+            prewarmRefresh.disabled = true;
+            try {
+                const stats = await ApiClient.ajax({
+                    type: 'GET',
+                    url: ApiClient.getUrl('Utilities/ImageSync/Prewarm/Status'),
+                    dataType: 'json'
+                });
+                const bytes = stats.Bytes ?? stats.bytes ?? 0;
+                const files = stats.Files ?? stats.files ?? 0;
+                const updated = stats.LastUpdatedUtc ?? stats.lastUpdatedUtc;
+                prewarmSize.textContent = formatBytes(bytes) + '（' + files + ' 个文件）';
+                prewarmUpdated.textContent = updated ? new Date(updated).toLocaleString() : '暂无预热文件';
+            } catch {
+                prewarmSize.textContent = prewarmUpdated.textContent = '获取失败';
+            } finally {
+                prewarmRefresh.disabled = false;
+            }
         }
 
         async function loadStats() {
@@ -98,18 +131,20 @@
             try {
                 config = await ApiClient.getPluginConfiguration(pluginId);
                 form.elements.ImageSyncEnabled.checked = (config.ImageSyncEnabled ?? config.imageSyncEnabled) !== false;
+                form.elements.ImagePrewarmEnabled.checked = (config.ImagePrewarmEnabled ?? config.imagePrewarmEnabled) !== false;
                 enabledCheckbox.checked = (config.Enabled ?? config.enabled) !== false;
                 saveBtn.disabled = false;
             } catch {
                 saveStatus.textContent = '读取配置失败。';
             }
-            await loadStats();
+            await Promise.all([loadStats(), loadPrewarmStats()]);
         });
 
         form.addEventListener('submit', async event => {
             event.preventDefault();
             if (!config) return;
             config.ImageSyncEnabled = form.elements.ImageSyncEnabled.checked;
+            config.ImagePrewarmEnabled = form.elements.ImagePrewarmEnabled.checked;
             config.Enabled = enabledCheckbox.checked;
             saveBtn.disabled = true;
             saveStatus.textContent = '正在保存…';
@@ -125,6 +160,7 @@
         });
 
         refreshBtn.addEventListener('click', loadStats);
+        prewarmRefresh.addEventListener('click', loadPrewarmStats);
 
         cleanupBtn.addEventListener('click', async () => {
             if (!confirm('确定要清除所有演职员的图片记录，并删除演职员元数据目录下的已有图片文件吗？此操作不可撤销（不会删除 person.nfo 等元数据文件）。')) {
