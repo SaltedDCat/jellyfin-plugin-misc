@@ -16,6 +16,7 @@ namespace Jellyfin.Plugin.NoPersonAvatar;
 
 public sealed class Configuration : BasePluginConfiguration
 {
+    public bool ImageSyncEnabled { get; set; } = true;
     public bool Enabled { get; set; } = true;
 }
 
@@ -32,8 +33,8 @@ public sealed class Plugin : BasePlugin<Configuration>, IHasWebPages
     }
 
     public override Guid Id => new(PluginGuidString);
-    public override string Name => "SaltedDCat No Person Avatar";
-    public override string Description => "禁止 Jellyfin 保存演职员头像，并提供一键清理已有演职员图片功能。";
+    public override string Name => "SaltedDCat Utilities";
+    public override string Description => "提供媒体图片增量同步、演职员头像拦截与清理功能。";
 
     public IEnumerable<PluginPageInfo> GetPages()
     {
@@ -53,6 +54,10 @@ public sealed class Services : IPluginServiceRegistrator
     {
         DecorateSingleton<IBaseItemManager, NoPersonAvatarBaseItemManager>(services);
         DecorateSingleton<IProviderManager, NoPersonAvatarProviderManager>(services);
+        services.AddMemoryCache();
+        services.AddSingleton<ImageJournal>();
+        services.AddHostedService(sp => sp.GetRequiredService<ImageJournal>());
+        services.AddSingleton<ImageCatalog>();
         services.AddSingleton<PersonAvatarCleanupService>();
         services.AddSingleton<NoPersonAvatarImageFilter>();
         services.PostConfigure<MvcOptions>(options => options.Filters.AddService<NoPersonAvatarImageFilter>());

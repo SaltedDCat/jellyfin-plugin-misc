@@ -1,12 +1,21 @@
 <!DOCTYPE html>
 <html>
-<head><title>SaltedDCat No Person Avatar</title></head>
+<head><title>SaltedDCat Utilities</title></head>
 <body>
 <div id="noPersonAvatarPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
     <div data-role="content">
         <div class="content-primary">
-            <h2>SaltedDCat No Person Avatar</h2>
+            <h2>SaltedDCat Utilities</h2>
             <form>
+                <h3>图片资源同步</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input is="emby-checkbox" type="checkbox" name="ImageSyncEnabled">
+                        <span>允许客户端同步媒体图片</span>
+                    </label>
+                    <div class="fieldDescription">为登录用户提供可访问的媒体图片清单及最近 90 天的变化记录。请在 Android 客户端的“下载与缓存”中手动开始同步。照片和演职员头像始终排除。</div>
+                </div>
+                <h3>演职员头像</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input is="emby-checkbox" type="checkbox" name="Enabled">
@@ -88,6 +97,7 @@
             cleanupStatus.textContent = '';
             try {
                 config = await ApiClient.getPluginConfiguration(pluginId);
+                form.elements.ImageSyncEnabled.checked = (config.ImageSyncEnabled ?? config.imageSyncEnabled) !== false;
                 enabledCheckbox.checked = (config.Enabled ?? config.enabled) !== false;
                 saveBtn.disabled = false;
             } catch {
@@ -99,6 +109,7 @@
         form.addEventListener('submit', async event => {
             event.preventDefault();
             if (!config) return;
+            config.ImageSyncEnabled = form.elements.ImageSyncEnabled.checked;
             config.Enabled = enabledCheckbox.checked;
             saveBtn.disabled = true;
             saveStatus.textContent = '正在保存…';

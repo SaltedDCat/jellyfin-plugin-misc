@@ -1,7 +1,7 @@
 {
-  "slug": "no-person-avatar",
-  "archivePrefix": "NoPersonAvatar",
-  "category": "Metadata",
+  "slug": "utilities",
+  "archivePrefix": "Utilities",
+  "category": "General",
   "metaPath": "src/meta.json",
   "project": "src/Jellyfin.Plugin.NoPersonAvatar.csproj",
   "testProject": "tests/Tests.csproj",

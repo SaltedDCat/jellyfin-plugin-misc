@@ -1,0 +1,191 @@
+using Jellyfin.Data.Enums;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Library;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.NoPersonAvatar;
+
+// Coalesce repeated updates to one row per item. A snapshot captures its upper
+// bound and IDs under the same lock. Later writes belong to the next sync.
+internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager library, ILogger<ImageJournal> logger)
+    : IHostedService, IDisposable
+{
+    private readonly Lock _gate = new();
+    private SqliteConnection? _connection;
+    private DateTime _nextPrune;
+    private bool _lostEvents;
+
+    private SqliteCommand Command(string sql)
+    {
+        var cmd = _connection!.CreateCommand();
+        cmd.CommandText = sql;
+        return cmd;
+    }
+
+    private void Open()
+    {
+        if (_connection is null)
+        {
+            var db = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(paths.DataPath, "utilities-images.db"),
+                Pooling = false
+            }.ToString());
+            db.Open();
+            _connection = db;
+            using var init = Command("""
+                PRAGMA journal_mode=WAL;
+                PRAGMA synchronous=NORMAL;
+                CREATE TABLE IF NOT EXISTS changes (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, music INTEGER, time INTEGER);
+                CREATE TABLE IF NOT EXISTS state (epoch TEXT, floor INTEGER);
+                INSERT INTO state SELECT hex(randomblob(16)),0 WHERE NOT EXISTS (SELECT 1 FROM state);
+                CREATE TABLE IF NOT EXISTS seen (
+                    user TEXT, id TEXT, artist INTEGER, PRIMARY KEY(user,id)) WITHOUT ROWID;
+                """);
+            init.ExecuteNonQuery();
+        }
+
+        if (_lostEvents)
+        {
+            using var reset = Command("UPDATE state SET epoch=hex(randomblob(16))");
+            reset.ExecuteNonQuery();
+            _lostEvents = false;
+        }
+
+        if (DateTime.UtcNow >= _nextPrune)
+        {
+            using var trim = Command("""
+                UPDATE state SET floor=max(floor,coalesce((SELECT max(seq) FROM changes WHERE time<unixepoch('-90 days')),0));
+                DELETE FROM changes WHERE time<unixepoch('-90 days');
+                """);
+            trim.ExecuteNonQuery();
+            _nextPrune = DateTime.UtcNow.AddDays(1);
+        }
+    }
+
+    private void Changed(object? sender, ItemChangeEventArgs args)
+    {
+        if (args.Item is not { } item || !ImageCatalog.Types.Contains(item.GetBaseItemKind())) return;
+        lock (_gate)
+        {
+            try
+            {
+                Open();
+                using var cmd = Command("INSERT OR REPLACE INTO changes(id,music,time) VALUES($id,$music,unixepoch())");
+                cmd.Parameters.AddWithValue("$id", item.Id.ToString("N"));
+                cmd.Parameters.AddWithValue("$music", item.GetBaseItemKind() is BaseItemKind.MusicArtist
+                    or BaseItemKind.MusicAlbum or BaseItemKind.Audio or BaseItemKind.MusicVideo);
+                cmd.ExecuteNonQuery();
+            }
+            catch (SqliteException e)
+            {
+                _lostEvents = true;
+                logger.LogError(e, "Image change log unavailable. Clients will need to reconcile");
+                Dispose();
+            }
+        }
+    }
+
+    public (string Epoch, long Floor, long Version, HashSet<Guid> Ids, bool Music) Read(long? since)
+    {
+        lock (_gate)
+        {
+            Open();
+            using var cmd = Command("""
+                SELECT epoch,floor,max(floor,coalesce((SELECT max(seq) FROM changes),0)) FROM state;
+                SELECT id,music FROM changes WHERE seq>$since;
+                """);
+            cmd.Parameters.AddWithValue("$since", since ?? long.MaxValue);
+            using var reader = cmd.ExecuteReader();
+            reader.Read();
+            var epoch = reader.GetString(0);
+            var floor = reader.GetInt64(1);
+            var version = reader.GetInt64(2);
+            HashSet<Guid> ids = [];
+            var music = false;
+            reader.NextResult();
+            while (reader.Read())
+            {
+                ids.Add(Guid.Parse(reader.GetString(0)));
+                music |= reader.GetBoolean(1);
+            }
+
+            return (epoch, floor, version, ids, music);
+        }
+    }
+
+    public HashSet<Guid> KnownArtists(Guid user)
+    {
+        lock (_gate)
+        {
+            Open();
+            using var cmd = Command("SELECT id FROM seen WHERE user=$u AND artist=1");
+            cmd.Parameters.AddWithValue("$u", user.ToString("N"));
+            using var reader = cmd.ExecuteReader();
+            HashSet<Guid> ids = [];
+            while (reader.Read()) ids.Add(Guid.Parse(reader.GetString(0)));
+            return ids;
+        }
+    }
+
+    // Never send a removed ID to an account that has not previously seen it.
+    public HashSet<Guid> Remember(Guid user, Guid[] ids, Dictionary<Guid, ImageEntry> entries)
+    {
+        lock (_gate)
+        {
+            Open();
+            using var tx = _connection!.BeginTransaction();
+            using var cmd = Command("INSERT OR IGNORE INTO seen VALUES($u,$id,$artist)");
+            cmd.Transaction = tx;
+            cmd.Parameters.AddWithValue("$u", user.ToString("N"));
+            var id = cmd.Parameters.Add("$id", SqliteType.Text);
+            var artist = cmd.Parameters.Add("$artist", SqliteType.Integer);
+            foreach (var entry in entries.Values)
+            {
+                id.Value = entry.Id;
+                artist.Value = entry.Kind == nameof(BaseItemKind.MusicArtist);
+                cmd.ExecuteNonQuery();
+            }
+
+            HashSet<Guid> removed = [];
+            cmd.CommandText = "SELECT 1 FROM seen WHERE user=$u AND id=$id";
+            foreach (var missing in ids.Where(i => !entries.ContainsKey(i)))
+            {
+                id.Value = missing.ToString("N");
+                if (cmd.ExecuteScalar() != null) removed.Add(missing);
+            }
+
+            tx.Commit();
+            return removed;
+        }
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        library.ItemAdded += Changed;
+        library.ItemUpdated += Changed;
+        library.ItemRemoved += Changed;
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        library.ItemAdded -= Changed;
+        library.ItemUpdated -= Changed;
+        library.ItemRemoved -= Changed;
+        Dispose();
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _connection?.Dispose();
+            _connection = null;
+        }
+    }
+}
