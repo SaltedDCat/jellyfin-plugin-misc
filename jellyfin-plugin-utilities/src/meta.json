@@ -3,7 +3,7 @@
   "name": "SaltedDCat Utilities",
   "description": "提供媒体图片增量同步、演职员头像拦截与清理功能。",
   "targetAbi": "12.1.0.0",
-  "version": "0.2.0.0",
+  "version": "0.2.1.0",
   "status": "Active",
   "autoUpdate": false,
   "assemblies": [

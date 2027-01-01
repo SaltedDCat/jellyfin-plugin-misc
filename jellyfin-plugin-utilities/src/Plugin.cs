@@ -2,6 +2,7 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.BaseItemManager;
+using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Plugins;
@@ -54,6 +55,7 @@ public sealed class Services : IPluginServiceRegistrator
     {
         DecorateSingleton<IBaseItemManager, NoPersonAvatarBaseItemManager>(services);
         DecorateSingleton<IProviderManager, NoPersonAvatarProviderManager>(services);
+        DecorateSingleton<IImageProcessor, PrewarmedImageProcessor>(services);
         services.AddMemoryCache();
         services.AddSingleton<ImageJournal>();
         services.AddHostedService(sp => sp.GetRequiredService<ImageJournal>());
