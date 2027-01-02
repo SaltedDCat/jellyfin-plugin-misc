@@ -21,7 +21,7 @@ internal sealed record Snapshot(Guid Owner, string Scope, long Version, bool Ful
 internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor processor, ImageJournal journal,
     IMemoryCache cache)
 {
-    internal static readonly BaseItemKind[] Types =
+    private static readonly BaseItemKind[] MediaTypes =
     [
         BaseItemKind.Movie, BaseItemKind.Series, BaseItemKind.Season, BaseItemKind.Episode, BaseItemKind.BoxSet,
         BaseItemKind.Audio, BaseItemKind.MusicAlbum, BaseItemKind.MusicArtist, BaseItemKind.MusicVideo,
@@ -30,6 +30,9 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
 
     private static readonly ImageType[] ArtTypes =
         [ImageType.Primary, ImageType.Thumb, ImageType.Banner, ImageType.Logo, ImageType.Backdrop];
+
+    internal static bool Supports(BaseItemKind kind) =>
+        kind == BaseItemKind.CollectionFolder || MediaTypes.Contains(kind);
 
     private ImageEntry Describe(BaseItem item)
     {
@@ -54,7 +57,9 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
 
     public ImagePage? Read(Account user, long? since, string? scope, string? page, bool prewarm = false)
     {
-        var roots = library.GetUserRootFolder().GetChildren(user, true).OfType<CollectionFolder>()
+        var libraries = library.GetUserRootFolder().GetChildren(user, true).OfType<CollectionFolder>()
+            .ToDictionary(folder => folder.Id);
+        var roots = libraries.Values
             .Where(f => f.CollectionType is null or CollectionType.unknown or CollectionType.movies or
                 CollectionType.tvshows or CollectionType.music or CollectionType.musicvideos or
                 CollectionType.books or CollectionType.boxsets)
@@ -62,7 +67,7 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
         var query = new InternalItemsQuery(user)
         {
             TopParentIds = roots,
-            IncludeItemTypes = Types,
+            IncludeItemTypes = MediaTypes,
             GroupByPresentationUniqueKey = false,
             EnableTotalRecordCount = false,
             Recursive = true
@@ -70,7 +75,8 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
         var log = journal.Read(page == null ? since : null);
         var identity = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            user.Id, log.Epoch, roots, user.MaxParentalRatingScore, user.MaxParentalRatingSubScore,
+            user.Id, log.Epoch, roots, libraryIds = libraries.Keys.Order().ToArray(),
+            user.MaxParentalRatingScore, user.MaxParentalRatingSubScore,
             query.BlockUnratedItems, query.ExcludeInheritedTags, query.IncludeInheritedTags
         });
         var current = Convert.ToHexString(SHA256.HashData(identity));
@@ -86,7 +92,11 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
             if (since.HasValue && ((!prewarm && scope != current) || since < log.Floor || since > log.Version)) return null;
             var ids = log.Ids;
             Dictionary<Guid, BaseItem> artists = [];
-            if (!since.HasValue && roots.Length > 0) ids.UnionWith(library.GetItemIds(query));
+            if (!since.HasValue)
+            {
+                ids.UnionWith(libraries.Keys);
+                if (roots.Length > 0) ids.UnionWith(library.GetItemIds(query));
+            }
             // By-name artists may live outside the physical folder tree. Ask
             // Jellyfin for artists reachable through the user's music only.
             if (roots.Length > 0 && (!since.HasValue || log.Music))
@@ -117,8 +127,12 @@ internal sealed class ImageCatalog(ILibraryManager library, IImageProcessor proc
         {
             query.ItemIds = batch;
             foreach (var item in library.GetItemList(query)) entries[item.Id] = Describe(item);
-            foreach (var id in batch)
-                if (snapshot.Artists.TryGetValue(id, out var artist)) entries[id] = Describe(artist);
+        }
+
+        foreach (var id in batch)
+        {
+            if (libraries.TryGetValue(id, out var folder)) entries[id] = Describe(folder);
+            else if (snapshot.Artists.TryGetValue(id, out var artist)) entries[id] = Describe(artist);
         }
 
         if (!prewarm)

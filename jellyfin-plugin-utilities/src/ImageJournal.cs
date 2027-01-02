@@ -73,7 +73,9 @@ internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager libr
 
     private void Changed(object? sender, ItemChangeEventArgs args)
     {
-        if (args.Item is not { } item || !ImageCatalog.Types.Contains(item.GetBaseItemKind())) return;
+        if (args.Item is not { } item) return;
+        var kind = item.GetBaseItemKind();
+        if (!ImageCatalog.Supports(kind)) return;
         lock (_gate)
         {
             try
@@ -81,7 +83,7 @@ internal sealed class ImageJournal(IApplicationPaths paths, ILibraryManager libr
                 Open();
                 using var cmd = Command("INSERT OR REPLACE INTO changes(id,music,time) VALUES($id,$music,unixepoch())");
                 cmd.Parameters.AddWithValue("$id", item.Id.ToString("N"));
-                cmd.Parameters.AddWithValue("$music", item.GetBaseItemKind() is BaseItemKind.MusicArtist
+                cmd.Parameters.AddWithValue("$music", kind is BaseItemKind.MusicArtist
                     or BaseItemKind.MusicAlbum or BaseItemKind.Audio or BaseItemKind.MusicVideo);
                 cmd.ExecuteNonQuery();
             }

@@ -98,7 +98,7 @@ internal sealed class PrewarmedImageProcessor(
     {
         var item = library.GetItemById(request.Id);
         var image = item?.GetImageInfo(request.Type, request.Index);
-        if (item is null || Array.IndexOf(ImageCatalog.Types, item.GetBaseItemKind()) < 0 ||
+        if (item is null || !ImageCatalog.Supports(item.GetBaseItemKind()) ||
             image is null || !image.IsLocalFile ||
             !string.Equals(inner.GetImageCacheTag(item, image), request.Tag, StringComparison.Ordinal))
             return Task.FromResult(false);
@@ -200,7 +200,7 @@ internal sealed class PrewarmedImageProcessor(
 
     private string? StagePath(ImageProcessingOptions options, string? transcodePath = null)
     {
-        if (options.Item is null || Array.IndexOf(ImageCatalog.Types, options.Item.GetBaseItemKind()) < 0 ||
+        if (options.Item is null || !ImageCatalog.Supports(options.Item.GetBaseItemKind()) ||
             !options.Image.IsLocalFile || options.Width.HasValue || options.MaxHeight.HasValue ||
             !options.SupportedOutputFormats.SequenceEqual(ImagePrewarmController.AndroidFormats) ||
             !(options.Height.HasValue || options.MaxWidth.HasValue || options.FillWidth.HasValue) ||
