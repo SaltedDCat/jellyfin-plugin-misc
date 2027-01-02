@@ -2,6 +2,7 @@
 
 Plugins for Jellyfin Server 12.1–12.4.
 
+- [SaltedDCat Image Language](jellyfin-plugin-image-language/README.md) (`image-language`): Configures preferred remote image languages per library, with original language and per-image-type overrides.
 - [SaltedDCat Metadata Organizer](jellyfin-plugin-metadata-organizer/README.md) (`metadata-organizer`): Organizes video JPG, NFO, and Trickplay files into subdirectories per library.
 - [SaltedDCat Modern Search](jellyfin-plugin-modern-search/README.md) (`modern-search`): Multilingual title search supporting Simplified/Traditional Chinese, Pinyin, mixed Pinyin, and out-of-order keywords.
 - [SaltedDCat Msg Pusher](jellyfin-plugin-msg-pusher/README.md) (`msg-pusher`): Sends new dashboard alerts via ServerChan Max.

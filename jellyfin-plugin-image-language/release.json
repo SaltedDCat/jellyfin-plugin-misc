@@ -1,0 +1,14 @@
+{
+  "slug": "image-language",
+  "archivePrefix": "ImageLanguage",
+  "category": "General",
+  "metaPath": "src/meta.json",
+  "project": "src/Jellyfin.Plugin.ImageLanguage.csproj",
+  "testProject": "tests/Tests.csproj",
+  "buildMode": "dotnet-build-zip",
+  "needsJellyfinRefs": false,
+  "requiredFiles": [
+    "meta.json",
+    "Jellyfin.Plugin.ImageLanguage.dll"
+  ]
+}
