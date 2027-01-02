@@ -1,7 +1,7 @@
 {
   "guid": "e6b3c9d1-4a7f-4c28-9e1d-8b5a2f3c7d91",
   "name": "SaltedDCat Multi Source",
-  "description": "通过 .nstrm 等伴生文件为同一视频版本提供多播放源（本地/115/123网盘等），在 Web 详情页独立于版本提供播放源选择。",
+  "description": "Provides multiple mirror playback sources per video version via .nstrm sidecar files, with a dedicated Source selector in Jellyfin Web.",
   "targetAbi": "12.1.0.0",
   "version": "0.1.0.19",
   "status": "Active",

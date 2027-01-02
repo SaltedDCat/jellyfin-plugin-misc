@@ -413,8 +413,13 @@ static async Task RunUnitTestsAsync()
     {
         var controller = new WebDavProxyAdminController(service);
 
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
         var invalid = await controller.Test(new("ftp://dav.example.com/"), default);
-        Assert(!invalid.Success && invalid.Message.Contains("无效"), "Invalid scheme should fail");
+        Assert(!invalid.Success && invalid.Message.Contains("Invalid"), "Invalid scheme should fail");
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("zh-CN");
+        var invalidZh = await controller.Test(new("ftp://dav.example.com/"), default);
+        Assert(!invalidZh.Success && invalidZh.Message.Contains("无效"), "Invalid scheme should fail (zh-CN)");
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
 
         handler.Reset();
         handler.Respond = _ =>
@@ -441,7 +446,11 @@ static async Task RunUnitTestsAsync()
             return r;
         };
         var extRedir = await controller.Test(new("https://dav.example.com/dav/"), default);
-        Assert(!extRedir.Success && extRedir.Message.Contains("跨域"), "External redirect should fail");
+        Assert(!extRedir.Success && extRedir.Message.Contains("cross-origin"), "External redirect should fail");
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("zh-CN");
+        var extRedirZh = await controller.Test(new("https://dav.example.com/dav/"), default);
+        Assert(!extRedirZh.Success && extRedirZh.Message.Contains("跨域"), "External redirect should fail (zh-CN)");
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
     }
 
     // 9. Request body size limit feature disabled only for valid proxied requests

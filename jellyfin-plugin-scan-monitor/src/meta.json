@@ -1,7 +1,7 @@
 {
   "guid": "4f8a2c6e-91b5-4d3a-8c7e-2e5b9a1f6d30",
   "name": "SaltedDCat Scan Monitor",
-  "description": "实时展示媒体库扫描与手动刷新期间处理的文件、进度、结果与告警日志。",
+  "description": "Monitors library scans, metadata refreshes, and Trickplay generation in real time.",
   "targetAbi": "12.1.0.0",
   "version": "0.1.0.9",
   "status": "Active",

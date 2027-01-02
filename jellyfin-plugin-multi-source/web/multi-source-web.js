@@ -39,6 +39,16 @@
     let rememberWebSelection = true;
     let lastWebSourcePref = '';
 
+    function isZh() {
+        const lang = (
+            (window.globalize && typeof window.globalize.getCurrentLocale === 'function' && window.globalize.getCurrentLocale())
+            || document.documentElement.lang
+            || navigator.language
+            || ''
+        ).toLowerCase();
+        return lang === 'zh' || lang.startsWith('zh-') || lang.startsWith('zh_');
+    }
+
     function normalizeId(raw) {
         return raw ? String(raw).replace(/-/g, '').toLowerCase() : '';
     }
@@ -488,10 +498,11 @@
 
         container = document.createElement('div');
         container.className = 'selectContainer selectMirrorSourceContainer hide trackSelectionFieldContainer flex-shrink-zero';
+        const sourceLabel = isZh() ? '播放源' : 'Source';
         container.innerHTML =
             '<span class="material-icons detailTrackIcon cloud_queue" aria-hidden="true"></span>' +
-            '<span class="selectLabel">播放源</span>' +
-            '<div class="msSegmentedGroup" role="radiogroup" aria-label="播放源"></div>';
+            `<span class="selectLabel">${sourceLabel}</span>` +
+            `<div class="msSegmentedGroup" role="radiogroup" aria-label="${sourceLabel}"></div>`;
 
         if (versionContainer && versionContainer.parentElement === form) {
             versionContainer.after(container);
@@ -725,15 +736,15 @@
 
     function syncDetailPage(page) {
         if (!page || page.classList.contains('hide')) return;
-        const form = page.querySelector('form.trackSelections');
+        // The detail controller only exposes track selections for playable videos.
+        const form = page.querySelector('form.trackSelections:not(.hide)');
         const versionSelect = form?.querySelector('.selectSource');
         if (!form || !versionSelect) return;
 
-        bindVersionSelect(form, versionSelect);
-
         const itemId = getCurrentItemIdFromUrl();
-        if (!itemId) return;
-
+        // During navigation the outgoing form can outlive its URL.
+        if (!itemId || normalizeId(page.dataset.renderingItemId) !== normalizeId(itemId)) return;
+        bindVersionSelect(form, versionSelect);
         const normalizedItemId = normalizeId(itemId);
         let st = pageState.get(versionSelect);
         if (!st) {
@@ -757,7 +768,14 @@
         st.loadedItemId = null;
         st.data = null;
 
-        fetchItemSources(itemId, controller.signal)
+        // Only the detail selector may reuse versioned display data. Playback
+        // resolution and the OSD still use the short-lived live source lookup.
+        const load = () => fetchItemSources(itemId, controller.signal);
+        const display = window.ApiClient?.readPageExtra;
+        const request = display
+            ? display('sources/' + normalizedItemId, 300000, load)
+            : load();
+        request
             .then(data => {
                 if (controller.signal.aborted || st.itemId !== normalizedItemId) return;
                 st.controller = null;
@@ -965,15 +983,17 @@
         const host = versionColumn || panel.querySelector('section.playbackOptionsColumn[data-group="version"]') || panel;
         host.classList.add('msOsdVersionColHost');
 
+        const zh = isZh();
+        const selectSourceText = zh ? '选择播放源' : 'Select Source';
         const overlay = document.createElement('div');
         overlay.className = 'msOsdSubmenuOverlay';
         overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-label', '选择播放源');
+        overlay.setAttribute('aria-label', selectSourceText);
 
         const header = document.createElement('button');
         header.type = 'button';
         header.className = 'msOsdSubmenuHeader';
-        header.setAttribute('aria-label', '返回版本列表');
+        header.setAttribute('aria-label', zh ? '返回版本列表' : 'Back to versions');
         header.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
@@ -983,7 +1003,7 @@
 
         const titleEl = document.createElement('span');
         titleEl.className = 'msOsdSubmenuTitle';
-        titleEl.innerHTML = '<span class="material-icons arrow_back" aria-hidden="true"></span><span>选择播放源</span>';
+        titleEl.innerHTML = `<span class="material-icons arrow_back" aria-hidden="true"></span><span>${selectSourceText}</span>`;
 
         const versionInfo = document.createElement('span');
         versionInfo.className = 'msOsdSubmenuVersionInfo';
@@ -1107,7 +1127,7 @@
         if (versionTab.title !== fullName) {
             versionTab.title = fullName;
         }
-        const groupLabel = versionTab.querySelector('.playbackOptionsGroupLabel')?.textContent?.trim() || '版本';
+        const groupLabel = versionTab.querySelector('.playbackOptionsGroupLabel')?.textContent?.trim() || (isZh() ? '版本' : 'Version');
         const nextAria = `${groupLabel}: ${fullName}`;
         if (versionTab.getAttribute('aria-label') !== nextAria) {
             versionTab.setAttribute('aria-label', nextAria);
@@ -1173,7 +1193,7 @@
             infoHeader.className = 'msOsdVersionHeader';
             const meta = document.createElement('div');
             meta.className = 'msOsdVersionHeaderMeta';
-            meta.innerHTML = '<span class="material-icons video_library" aria-hidden="true"></span><span>视频信息</span>';
+            meta.innerHTML = `<span class="material-icons video_library" aria-hidden="true"></span><span>${isZh() ? '视频信息' : 'Video Info'}</span>`;
             infoHeader.append(meta, cloneVersionInfoNode(btn));
 
             const sourceList = document.createElement('div');
@@ -1242,9 +1262,10 @@
             const badge = document.createElement('span');
             badge.className = 'msOsdVersionMenuBadge';
             const badgeText = document.createElement('span');
+            const zh = isZh();
             badgeText.textContent = activeOpt
-                ? `${activeOpt.Label || activeOpt.Key} · 共 ${options.length} 源`
-                : `选择播放源 (${options.length})`;
+                ? (zh ? `${activeOpt.Label || activeOpt.Key} · 共 ${options.length} 源` : `${activeOpt.Label || activeOpt.Key} · ${options.length} sources`)
+                : (zh ? `选择播放源 (${options.length})` : `Select source (${options.length})`);
             const chevron = document.createElement('span');
             chevron.className = 'material-icons chevron_right';
             chevron.setAttribute('aria-hidden', 'true');
@@ -1389,6 +1410,15 @@
     window.addEventListener('hashchange', () => {
         itemCache.clear();
         scheduleScan();
+    });
+    document.addEventListener('pagecacherefresh', event => {
+        const select = event.target.querySelector?.('form.trackSelections .selectSource');
+        const state = select && pageState.get(select);
+        if (!state) return;
+        state.controller?.abort();
+        pageState.delete(select);
+        itemCache.delete(state.itemId);
+        syncDetailPage(event.target);
     });
     document.addEventListener('viewshow', scheduleScan);
     scheduleScan();

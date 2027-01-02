@@ -22,6 +22,16 @@
         }`;
     document.head.append(style);
 
+    function isZh() {
+        const lang = (
+            (window.globalize && typeof window.globalize.getCurrentLocale === 'function' && window.globalize.getCurrentLocale())
+            || document.documentElement.lang
+            || navigator.language
+            || ''
+        ).toLowerCase();
+        return lang === 'zh' || lang.startsWith('zh-') || lang.startsWith('zh_');
+    }
+
     function clear() {
         document.querySelectorAll('.sm-avatar-ring').forEach(ring => ring.remove());
         document.querySelectorAll('.sm-avatar-host').forEach(button => button.classList.remove('sm-avatar-host'));
@@ -38,7 +48,7 @@
                 ring.setAttribute('class', 'sm-avatar-ring');
                 ring.setAttribute('viewBox', '0 0 48 48');
                 ring.setAttribute('role', 'progressbar');
-                ring.setAttribute('aria-label', '媒体库扫描');
+                ring.setAttribute('aria-label', isZh() ? '媒体库扫描' : 'Library scan');
                 ring.innerHTML = '<circle cx="24" cy="24" r="22" pathLength="100"/>'.repeat(2);
                 button.append(ring);
             }

@@ -14,9 +14,11 @@ namespace Jellyfin.Plugin.MetadataOrganizer;
 
 public sealed class MigrationTask(ILibraryManager library, IProviderManager providers, TrickplayManager trickplay, ILogger<MigrationTask> log) : IScheduledTask
 {
-    public string Name => "迁移媒体文件元数据到子目录";
+    public string Name => Plugin.T("Migrate media metadata to subdirectories", "迁移媒体文件元数据到子目录");
     public string Key => "MetadataOrganizerMigrate";
-    public string Description => "整理已启用媒体库中的视频 JPG、NFO 和 Trickplay。NFO 以来源覆盖目标；图片和 Trickplay 冲突保留两份。";
+    public string Description => Plugin.T(
+        "Organizes video JPG, NFO, and Trickplay files in enabled libraries. Source NFOs overwrite targets; conflicting images and Trickplay tiles are both kept.",
+        "整理已启用媒体库中的视频 JPG、NFO 和 Trickplay。NFO 以来源覆盖目标；图片和 Trickplay 冲突保留两份。");
     public string Category => "SaltedDCat Metadata Organizer";
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => [];
 
@@ -73,7 +75,9 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
         }
         progress.Report(100);
         log.LogInformation("媒体元数据迁移完成：已迁移 {Changed}，跳过 {Skipped}，冲突 {Conflicts}，失败 {Failed}", changed, skipped, conflicts, failed);
-        if (failed > 0) throw new IOException($"{failed} 个视频迁移失败，详情见 Jellyfin 日志。");
+        if (failed > 0) throw new IOException(Plugin.IsChinese
+            ? $"{failed} 个视频迁移失败，详情见 Jellyfin 日志。"
+            : $"{failed} video(s) failed to migrate. Check the Jellyfin logs for details.");
     }
 
     private IEnumerable<BaseItem> EnumerateItems(InternalItemsQuery query, CancellationToken token)
@@ -211,7 +215,9 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
         if (!video.ExtraType.HasValue && !File.Exists(nfo))
         {
             await providers.SaveMetadataAsync(video, ItemUpdateType.MetadataEdit, ["Nfo"]);
-            if (!File.Exists(nfo)) throw new IOException($"NFO 导出失败：{nfo}");
+            if (!File.Exists(nfo)) throw new IOException(Plugin.IsChinese
+                ? $"NFO 导出失败：{nfo}"
+                : $"Failed to export NFO: {nfo}");
             changed = true;
         }
         foreach (var (source, hash) in removable)

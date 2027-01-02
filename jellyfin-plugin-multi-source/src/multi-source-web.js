@@ -1,10 +1,10 @@
-/*! @multi-source-web-version: 0.1.0.18 */
+/*! @multi-source-web-version: 0.1.0.20 */
 (() => {
     'use strict';
 
     if (window.__saltedDCatMultiSourceLoaded) return;
     window.__saltedDCatMultiSourceLoaded = true;
-    window.__saltedDCatMultiSourceWebVersion = "0.1.0.18";
+    window.__saltedDCatMultiSourceWebVersion = "0.1.0.20";
 
     const STORAGE_KEY = 'salteddcat.multisource.preferredKey';
     const CACHE_TTL_MS = 10000;
@@ -13,7 +13,7 @@
     const TICKS_PER_SECOND = 10000000;
     const TICKS_PER_MS = 10000;
     const OSD_STYLE_ID = 'ms-osd-styles';
-    const WEB_ASSET_VERSION = "0.1.0.18";
+    const WEB_ASSET_VERSION = "0.1.0.20";
     const OSD_STYLES = ".playbackOptionsPanel .msOsdHiddenVersion{display:none !important}.playbackOptionsPanel .msOsdVersionHasMenu{position:relative}.playbackOptionsPanel .msOsdVersionMenuBadge{display:inline-flex;align-items:center;gap:2px;margin-top:4px;font-size:0.78em;color:var(--md-sys-color-primary,#70d2ff);opacity:0.92;line-height:1.2}.playbackOptionsPanel .msOsdVersionMenuBadge .material-icons{font-size:1.15em}.playbackOptionsPanel .playbackOptionsChoice[aria-pressed=\"true\"] .msOsdVersionMenuBadge{color:var(--md-sys-color-on-primary,#002b3d)}@keyframes msOsdSlideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}@keyframes msOsdSlideOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(24px)}}@keyframes msOsdFadeIn{from{opacity:0}to{opacity:1}}.playbackOptionsPanel .playbackOptionsColumn.msOsdVersionColHost{position:relative;overflow:hidden}.playbackOptionsPanel .msOsdSingleVersionView{display:flex;flex-direction:column;gap:8px;min-width:0;animation:msOsdFadeIn 160ms ease}.playbackOptionsPanel .msOsdVersionHeader{box-sizing:border-box;padding:8px 10px;border:1px solid var(--md-sys-color-outline-variant,#41464e);border-radius:10px;background:var(--md-sys-color-surface-container,rgba(255,255,255,0.05));color:var(--md-sys-color-on-surface,inherit);font-size:0.9em;line-height:1.35;overflow-wrap:anywhere}.playbackOptionsPanel .msOsdVersionHeaderMeta{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:0.85em;font-weight:500;color:var(--md-sys-color-on-surface-variant,#b5c0cc)}.playbackOptionsPanel .msOsdVersionHeaderMeta .material-icons{font-size:1.15em;color:var(--md-sys-color-primary,#70d2ff)}.playbackOptionsPanel .msOsdSourceList{display:flex;flex-direction:column;gap:2px;min-width:0}.playbackOptionsPanel .msOsdSourceChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 10px;border:0;border-radius:8px;color:var(--md-sys-color-on-surface,inherit);background:transparent;font:inherit;font-size:0.95em;text-align:start;overflow-wrap:anywhere;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease,color 140ms ease,transform 100ms ease}.playbackOptionsPanel .msOsdSourceChoice:active{transform:scale(0.985)}.playbackOptionsPanel .msOsdSourceChoiceLabel{flex:1;min-width:0}.playbackOptionsPanel .msOsdSourceChoiceCheck{flex-shrink:0;font-size:1.15em;visibility:hidden}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"]{color:var(--md-sys-color-on-primary,#002b3d);background:var(--md-sys-color-primary,#70d2ff);font-weight:600}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"true\"] .msOsdSourceChoiceCheck{visibility:visible}.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:hover,.playbackOptionsPanel .msOsdSourceChoice[aria-pressed=\"false\"]:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSourceChoice:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuOverlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;min-height:0;background:var(--md-sys-color-surface-container-high,#1d2229);color:var(--md-sys-color-on-surface,#f0f3f7);box-sizing:border-box;animation:msOsdSlideIn 200ms cubic-bezier(0.2,0,0,1)}.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing{animation:msOsdSlideOut 150ms cubic-bezier(0.4,0,1,1) forwards;pointer-events:none}.playbackOptionsPanel .msOsdSubmenuHeader{appearance:none;border:0;border-bottom:1px solid var(--md-sys-color-outline-variant,#41464e);margin:0;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:4px;flex-shrink:0;padding:8px 10px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease}.playbackOptionsPanel .msOsdSubmenuHeader:hover,.playbackOptionsPanel .msOsdSubmenuHeader:active{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.1))}.playbackOptionsPanel .msOsdSubmenuHeader:focus-visible{outline:2px solid var(--md-sys-color-primary,#70d2ff);outline-offset:-2px}.playbackOptionsPanel .msOsdSubmenuTitle{display:flex;align-items:center;gap:6px;font-size:0.9em;font-weight:600;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuTitle .material-icons{font-size:1.2em;flex-shrink:0;color:var(--md-sys-color-on-surface,inherit)}.playbackOptionsPanel .msOsdSubmenuVersionInfo{display:block;font-size:0.8em;color:var(--md-sys-color-on-surface-variant,#b5c0cc);overflow-wrap:anywhere;line-height:1.25}.playbackOptionsPanel .msOsdSubmenuList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 6px 10px;display:flex;flex-direction:column;gap:2px}.playbackOptionsPanel-compact .msOsdSourceChoice{min-height:48px;padding:12px 12px}.playbackOptionsPanel-compact .msOsdSubmenuHeader{gap:6px;padding:10px 12px}.playbackOptionsPanel-compact .msOsdSubmenuList{padding:8px 8px 12px;gap:4px}@media (max-height:520px){.playbackOptionsPanel .msOsdSubmenuHeader{padding:6px 10px}.playbackOptionsPanel .msOsdSubmenuList{padding:6px 6px 8px}.playbackOptionsPanel .msOsdSourceChoice{min-height:40px;padding:8px 10px}}@media (prefers-reduced-motion:reduce){.playbackOptionsPanel .msOsdSubmenuOverlay,.playbackOptionsPanel .msOsdSubmenuOverlay.msOsdSubmenuClosing,.playbackOptionsPanel .msOsdSingleVersionView{animation:none !important}.playbackOptionsPanel .msOsdSourceChoice,.playbackOptionsPanel .msOsdSubmenuHeader{transition:none !important}}.trackSelections .selectMirrorSourceContainer .msSegmentedGroup{grid-area:1 / 3;flex:1 1 auto;display:flex;width:100%;min-width:0;box-sizing:border-box;overflow:hidden;border:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)));border-radius:24px;background:var(--md-sys-color-surface-container,transparent)}.trackSelections .selectMirrorSourceContainer .msSegmentBtn{appearance:none;border:0;margin:0;background:transparent;color:var(--md-sys-color-on-surface,inherit);font:inherit;position:relative;display:inline-flex;flex:1 1 auto;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:38px;padding:8px 12px;font-size:14px;font-weight:500;line-height:1.3;text-align:center;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}[data-theme=\"material3\"] .trackSelections .selectMirrorSourceContainer .msSegmentBtn{min-height:46px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn + .msSegmentBtn{border-inline-start:1px solid var(--md-sys-color-outline,var(--md-sys-color-outline-variant,rgba(128,128,128,0.5)))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"false\"]:hover{background:var(--md-sys-color-surface-container-highest,rgba(255,255,255,0.08))}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"]{background:var(--md-sys-color-secondary-container,var(--jf-palette-primary-main,#2d4654));color:var(--md-sys-color-on-secondary-container,var(--jf-palette-primary-contrastText,#fff));font-weight:600}.trackSelections .selectMirrorSourceContainer .msSegmentBtn:focus-visible{outline:2px solid var(--md-sys-color-primary,currentColor);outline-offset:-2px;z-index:1}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{display:none;flex:none;font-size:18px}.trackSelections .selectMirrorSourceContainer .msSegmentBtn[aria-checked=\"true\"] .msSegmentCheck{display:inline-flex}.trackSelections .selectMirrorSourceContainer .msSegmentLabel{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--ms-label-size,inherit)}@media (max-width:35em){.trackSelections .selectMirrorSourceContainer .msSegmentBtn{padding:8px 8px;gap:4px;font-size:13px}.trackSelections .selectMirrorSourceContainer .msSegmentCheck{font-size:16px}}";
 
     /** @type {Map<string, { id: string, key: string }>} */
@@ -39,6 +39,16 @@
 
     let rememberWebSelection = true;
     let lastWebSourcePref = '';
+
+    function isZh() {
+        const lang = (
+            (window.globalize && typeof window.globalize.getCurrentLocale === 'function' && window.globalize.getCurrentLocale())
+            || document.documentElement.lang
+            || navigator.language
+            || ''
+        ).toLowerCase();
+        return lang === 'zh' || lang.startsWith('zh-') || lang.startsWith('zh_');
+    }
 
     function normalizeId(raw) {
         return raw ? String(raw).replace(/-/g, '').toLowerCase() : '';
@@ -489,10 +499,11 @@
 
         container = document.createElement('div');
         container.className = 'selectContainer selectMirrorSourceContainer hide trackSelectionFieldContainer flex-shrink-zero';
+        const sourceLabel = isZh() ? '播放源' : 'Source';
         container.innerHTML =
             '<span class="material-icons detailTrackIcon cloud_queue" aria-hidden="true"></span>' +
-            '<span class="selectLabel">播放源</span>' +
-            '<div class="msSegmentedGroup" role="radiogroup" aria-label="播放源"></div>';
+            `<span class="selectLabel">${sourceLabel}</span>` +
+            `<div class="msSegmentedGroup" role="radiogroup" aria-label="${sourceLabel}"></div>`;
 
         if (versionContainer && versionContainer.parentElement === form) {
             versionContainer.after(container);
@@ -726,15 +737,15 @@
 
     function syncDetailPage(page) {
         if (!page || page.classList.contains('hide')) return;
-        const form = page.querySelector('form.trackSelections');
+        // The detail controller only exposes track selections for playable videos.
+        const form = page.querySelector('form.trackSelections:not(.hide)');
         const versionSelect = form?.querySelector('.selectSource');
         if (!form || !versionSelect) return;
 
-        bindVersionSelect(form, versionSelect);
-
         const itemId = getCurrentItemIdFromUrl();
-        if (!itemId) return;
-
+        // During navigation the outgoing form can outlive its URL.
+        if (!itemId || normalizeId(page.dataset.renderingItemId) !== normalizeId(itemId)) return;
+        bindVersionSelect(form, versionSelect);
         const normalizedItemId = normalizeId(itemId);
         let st = pageState.get(versionSelect);
         if (!st) {
@@ -758,7 +769,14 @@
         st.loadedItemId = null;
         st.data = null;
 
-        fetchItemSources(itemId, controller.signal)
+        // Only the detail selector may reuse versioned display data. Playback
+        // resolution and the OSD still use the short-lived live source lookup.
+        const load = () => fetchItemSources(itemId, controller.signal);
+        const display = window.ApiClient?.readPageExtra;
+        const request = display
+            ? display('sources/' + normalizedItemId, 300000, load)
+            : load();
+        request
             .then(data => {
                 if (controller.signal.aborted || st.itemId !== normalizedItemId) return;
                 st.controller = null;
@@ -966,15 +984,17 @@
         const host = versionColumn || panel.querySelector('section.playbackOptionsColumn[data-group="version"]') || panel;
         host.classList.add('msOsdVersionColHost');
 
+        const zh = isZh();
+        const selectSourceText = zh ? '选择播放源' : 'Select Source';
         const overlay = document.createElement('div');
         overlay.className = 'msOsdSubmenuOverlay';
         overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-label', '选择播放源');
+        overlay.setAttribute('aria-label', selectSourceText);
 
         const header = document.createElement('button');
         header.type = 'button';
         header.className = 'msOsdSubmenuHeader';
-        header.setAttribute('aria-label', '返回版本列表');
+        header.setAttribute('aria-label', zh ? '返回版本列表' : 'Back to versions');
         header.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
@@ -984,7 +1004,7 @@
 
         const titleEl = document.createElement('span');
         titleEl.className = 'msOsdSubmenuTitle';
-        titleEl.innerHTML = '<span class="material-icons arrow_back" aria-hidden="true"></span><span>选择播放源</span>';
+        titleEl.innerHTML = `<span class="material-icons arrow_back" aria-hidden="true"></span><span>${selectSourceText}</span>`;
 
         const versionInfo = document.createElement('span');
         versionInfo.className = 'msOsdSubmenuVersionInfo';
@@ -1108,7 +1128,7 @@
         if (versionTab.title !== fullName) {
             versionTab.title = fullName;
         }
-        const groupLabel = versionTab.querySelector('.playbackOptionsGroupLabel')?.textContent?.trim() || '版本';
+        const groupLabel = versionTab.querySelector('.playbackOptionsGroupLabel')?.textContent?.trim() || (isZh() ? '版本' : 'Version');
         const nextAria = `${groupLabel}: ${fullName}`;
         if (versionTab.getAttribute('aria-label') !== nextAria) {
             versionTab.setAttribute('aria-label', nextAria);
@@ -1174,7 +1194,7 @@
             infoHeader.className = 'msOsdVersionHeader';
             const meta = document.createElement('div');
             meta.className = 'msOsdVersionHeaderMeta';
-            meta.innerHTML = '<span class="material-icons video_library" aria-hidden="true"></span><span>视频信息</span>';
+            meta.innerHTML = `<span class="material-icons video_library" aria-hidden="true"></span><span>${isZh() ? '视频信息' : 'Video Info'}</span>`;
             infoHeader.append(meta, cloneVersionInfoNode(btn));
 
             const sourceList = document.createElement('div');
@@ -1243,9 +1263,10 @@
             const badge = document.createElement('span');
             badge.className = 'msOsdVersionMenuBadge';
             const badgeText = document.createElement('span');
+            const zh = isZh();
             badgeText.textContent = activeOpt
-                ? `${activeOpt.Label || activeOpt.Key} · 共 ${options.length} 源`
-                : `选择播放源 (${options.length})`;
+                ? (zh ? `${activeOpt.Label || activeOpt.Key} · 共 ${options.length} 源` : `${activeOpt.Label || activeOpt.Key} · ${options.length} sources`)
+                : (zh ? `选择播放源 (${options.length})` : `Select source (${options.length})`);
             const chevron = document.createElement('span');
             chevron.className = 'material-icons chevron_right';
             chevron.setAttribute('aria-hidden', 'true');
@@ -1390,6 +1411,15 @@
     window.addEventListener('hashchange', () => {
         itemCache.clear();
         scheduleScan();
+    });
+    document.addEventListener('pagecacherefresh', event => {
+        const select = event.target.querySelector?.('form.trackSelections .selectSource');
+        const state = select && pageState.get(select);
+        if (!state) return;
+        state.controller?.abort();
+        pageState.delete(select);
+        itemCache.delete(state.itemId);
+        syncDetailPage(event.target);
     });
     document.addEventListener('viewshow', scheduleScan);
     scheduleScan();

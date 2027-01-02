@@ -1,7 +1,7 @@
 {
   "guid": "d0a9e255-68a2-4a55-9857-e41b7fc7fc18",
   "name": "SaltedDCat Metadata Organizer",
-  "description": "按媒体库整理视频的 JPG、NFO 和 Trickplay。",
+  "description": "Organizes video JPG, NFO, and Trickplay files into subdirectories per library.",
   "targetAbi": "12.1.0.0",
   "version": "0.0.11",
   "status": "Active",

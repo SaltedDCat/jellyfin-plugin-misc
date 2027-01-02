@@ -5,6 +5,16 @@
     const boundEditors = new WeakSet();
     let nextId = 0;
 
+    function isZh() {
+        const lang = (
+            (window.globalize && typeof window.globalize.getCurrentLocale === 'function' && window.globalize.getCurrentLocale())
+            || document.documentElement.lang
+            || navigator.language
+            || ''
+        ).toLowerCase();
+        return lang === 'zh' || lang.startsWith('zh-') || lang.startsWith('zh_');
+    }
+
     function syncPrerequisites(row) {
         const editor = row.parentElement;
         if (!editor) return;
@@ -22,12 +32,23 @@
         if (previous?.classList.contains('metadata-organizer-option')) previous.remove();
         if (!original) return;
 
+        const zh = isZh();
+        const labelText = zh
+            ? '将视频元数据保存到子目录'
+            : 'Save video metadata in subdirectories';
+        const descText = zh
+            ? 'JPG 和 NFO 存到 metadata/，Trickplay 存到 trickplay/。'
+            : 'Stores JPG and NFO files in metadata/ and Trickplay tiles in trickplay/. ';
+        const reqText = zh
+            ? '请先勾选“将媒体图像保存到媒体所在文件夹”和“将进度条预览图保存在媒体旁边”。'
+            : 'Enable "Save artwork into media folders" and "Save trickplay images next to media" first.';
+
         const row = document.createElement('div');
         row.className = 'checkboxContainer checkboxContainer-withDescription metadata-organizer-option';
         row.innerHTML = '<label><input type="checkbox" is="emby-checkbox" class="chkMetadataSaver">' +
-            '<span>将视频元数据保存到子目录</span></label>' +
-            '<div class="fieldDescription checkboxFieldDescription">JPG 和 NFO 存到 metadata/，Trickplay 存到 trickplay/。' +
-            '<span class="metadata-organizer-requirements">请先勾选“将媒体图像保存到媒体所在文件夹”和“将进度条预览图保存在媒体旁边”。</span></div>';
+            `<span>${labelText}</span></label>` +
+            `<div class="fieldDescription checkboxFieldDescription">${descText}` +
+            `<span class="metadata-organizer-requirements">${reqText}</span></div>`;
         const input = row.querySelector('input');
         const description = row.querySelector('.fieldDescription');
         description.id = 'metadata-organizer-help-' + (++nextId);

@@ -7,50 +7,50 @@
         <div class="content-primary">
             <h2>SaltedDCat Utilities</h2>
             <form>
-                <h3>图片资源同步</h3>
+                <h3 data-i18n="artworkSyncHeading">Artwork Sync</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input is="emby-checkbox" type="checkbox" name="ImageSyncEnabled">
-                        <span>允许客户端同步媒体图片</span>
+                        <span data-i18n="imageSyncLabel">Allow clients to sync media artwork</span>
                     </label>
-                    <div class="fieldDescription">为登录用户提供可访问的媒体图片清单及最近 90 天的变化记录。请在 Android 客户端的“下载与缓存”中手动开始同步。照片和演职员头像始终排除。</div>
+                    <div class="fieldDescription" data-i18n="imageSyncDesc">Provides signed-in users with a manifest of accessible media artwork and changes from the last 90 days. Start syncing manually under "Downloads &amp; Cache" in the Android client. Photos and person avatars are always excluded.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input is="emby-checkbox" type="checkbox" name="ImagePrewarmEnabled">
-                        <span>后台预热同步图片</span>
+                        <span data-i18n="imagePrewarmLabel">Prewarm synced artwork in background</span>
                     </label>
-                    <div class="fieldDescription">按 Android 登记的尺寸配置，优先预热媒体库扫描新增和变更的图片。可在计划任务中运行「预热已有媒体图片」。预热文件暂存在转码目录。</div>
+                    <div class="fieldDescription" data-i18n="imagePrewarmDesc">Prewarms added and updated artwork during library scans for registered Android display profiles. Run "Prewarm existing media artwork" under Scheduled Tasks to backfill older items. Prewarmed files are staged in the transcoding directory.</div>
                 </div>
-                <div>预热仓库：<strong id="statPrewarmSize">-</strong></div>
-                <div>最后更新时间：<strong id="statPrewarmUpdated">-</strong></div>
-                <button is="emby-button" type="button" id="refreshPrewarm" class="raised">刷新预热状态</button>
-                <h3>演职员头像</h3>
+                <div><span data-i18n="prewarmCacheLabel">Prewarm cache: </span><strong id="statPrewarmSize">-</strong></div>
+                <div><span data-i18n="prewarmUpdatedLabel">Last updated: </span><strong id="statPrewarmUpdated">-</strong></div>
+                <button is="emby-button" type="button" id="refreshPrewarm" class="raised" data-i18n="refreshPrewarm">Refresh prewarm status</button>
+                <h3 data-i18n="personAvatarsHeading">Person Avatars</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input is="emby-checkbox" type="checkbox" name="Enabled">
-                        <span>禁止保存演职员头像</span>
+                        <span data-i18n="blockAvatarsLabel">Block saving person avatars</span>
                     </label>
-                    <div class="fieldDescription">开启后，阻止远程演职员图片刮削、禁止将演职员头像写入磁盘，并拦截浏览影片时按需下载远程头像 URL（包括 TMDB 和 NFO 中的头像链接）。修改保存后立即生效，无需重启服务器。</div>
+                    <div class="fieldDescription" data-i18n="blockAvatarsDesc">Blocks remote person artwork discovery, prevents saving person avatars to disk, and intercepts on-demand remote avatar downloads while browsing (including TMDB and NFO URLs). Changes take effect immediately after saving without restarting the server.</div>
                 </div>
-                <button is="emby-button" type="submit" class="raised button-submit block" disabled>保存</button>
+                <button is="emby-button" type="submit" class="raised button-submit block" disabled data-i18n="save">Save</button>
                 <p id="saveStatus" role="status"></p>
             </form>
 
             <hr style="margin: 2em 0; border: 0; border-top: 1px solid rgba(255,255,255,0.12);" />
 
-            <h3>已有演职员图片统计与清理</h3>
+            <h3 data-i18n="statsHeading">Existing Person Avatar Stats &amp; Cleanup</h3>
             <div id="statsPanel" style="line-height: 1.8; margin-bottom: 1em;">
-                <div>包含图片记录的演职员：<strong id="statPeopleWithImages">-</strong> 位</div>
-                <div>本地头像文件数：<strong id="statLocalFilesCount">-</strong> 个</div>
-                <div>本地头像占用空间：<strong id="statLocalFilesSize">-</strong></div>
-                <div>演职员元数据目录：<code id="statPeoplePath">-</code></div>
+                <div><span data-i18n="statPeopleLabel">People with image records: </span><strong id="statPeopleWithImages">-</strong><span data-i18n="statPeopleUnit"></span></div>
+                <div><span data-i18n="statFilesLabel">Local avatar files: </span><strong id="statLocalFilesCount">-</strong><span data-i18n="statFilesUnit"></span></div>
+                <div><span data-i18n="statSizeLabel">Local avatar disk usage: </span><strong id="statLocalFilesSize">-</strong></div>
+                <div><span data-i18n="statPathLabel">People metadata path: </span><code id="statPeoplePath">-</code></div>
             </div>
             <div style="display: flex; gap: 0.75em; flex-wrap: wrap; margin-bottom: 0.75em;">
-                <button is="emby-button" type="button" id="refreshStats" class="raised">刷新统计</button>
-                <button is="emby-button" type="button" id="cleanupAvatars" class="raised button-cancel">一键清理已有演职员图片</button>
+                <button is="emby-button" type="button" id="refreshStats" class="raised" data-i18n="refreshStats">Refresh stats</button>
+                <button is="emby-button" type="button" id="cleanupAvatars" class="raised button-cancel" data-i18n="cleanupAvatars">Clean up existing person avatars</button>
             </div>
-            <div class="fieldDescription">清理会清空所有演职员数据库中的图片记录，删除演职员元数据目录下的图片文件（jpg/jpeg/png/webp/gif/bmp/tbn/avif）并移除产生的空目录，不会删除 person.nfo 等元数据文件。</div>
+            <div class="fieldDescription" data-i18n="cleanupDesc">Cleanup clears image records for all people, deletes image files (jpg/jpeg/png/webp/gif/bmp/tbn/avif) under the people metadata directory, and removes empty directories. Metadata files such as person.nfo are preserved.</div>
             <p id="cleanupStatus" role="status"></p>
         </div>
     </div>
@@ -74,6 +74,108 @@
         const pluginId = '7c4e9a12-3b85-4f6d-a12c-9e4d5f8b2a10';
         let config;
 
+        const i18n = {
+            en: {
+                artworkSyncHeading: 'Artwork Sync',
+                imageSyncLabel: 'Allow clients to sync media artwork',
+                imageSyncDesc: 'Provides signed-in users with a manifest of accessible media artwork and changes from the last 90 days. Start syncing manually under "Downloads & Cache" in the Android client. Photos and person avatars are always excluded.',
+                imagePrewarmLabel: 'Prewarm synced artwork in background',
+                imagePrewarmDesc: 'Prewarms added and updated artwork during library scans for registered Android display profiles. Run "Prewarm existing media artwork" under Scheduled Tasks to backfill older items. Prewarmed files are staged in the transcoding directory.',
+                prewarmCacheLabel: 'Prewarm cache: ',
+                prewarmUpdatedLabel: 'Last updated: ',
+                refreshPrewarm: 'Refresh prewarm status',
+                personAvatarsHeading: 'Person Avatars',
+                blockAvatarsLabel: 'Block saving person avatars',
+                blockAvatarsDesc: 'Blocks remote person artwork discovery, prevents saving person avatars to disk, and intercepts on-demand remote avatar downloads while browsing (including TMDB and NFO URLs). Changes take effect immediately after saving without restarting the server.',
+                save: 'Save',
+                statsHeading: 'Existing Person Avatar Stats & Cleanup',
+                statPeopleLabel: 'People with image records: ',
+                statPeopleUnit: '',
+                statFilesLabel: 'Local avatar files: ',
+                statFilesUnit: '',
+                statSizeLabel: 'Local avatar disk usage: ',
+                statPathLabel: 'People metadata path: ',
+                refreshStats: 'Refresh stats',
+                cleanupAvatars: 'Clean up existing person avatars',
+                cleanupDesc: 'Cleanup clears image records for all people, deletes image files (jpg/jpeg/png/webp/gif/bmp/tbn/avif) under the people metadata directory, and removes empty directories. Metadata files such as person.nfo are preserved.',
+                filesCount: ' ({count} files)',
+                noPrewarmFiles: 'No prewarmed files yet',
+                loadFailed: 'Failed to load',
+                configLoadFailed: 'Failed to load configuration.',
+                saving: 'Saving…',
+                saveFailed: 'Failed to save configuration.',
+                cleanupConfirm: 'Clear image records for all people and delete existing image files under the people metadata directory? This cannot be undone (metadata files such as person.nfo are preserved).',
+                cleaning: 'Cleaning up person avatars, please wait…',
+                cleanupDone: 'Cleanup completed.',
+                cleanupFailed: 'Cleanup failed.',
+                cleanupRequestFailed: 'Cleanup request failed. Check your Jellyfin connection and administrator permissions.'
+            },
+            zh: {
+                artworkSyncHeading: '图片资源同步',
+                imageSyncLabel: '允许客户端同步媒体图片',
+                imageSyncDesc: '为登录用户提供可访问的媒体图片清单及最近 90 天的变化记录。请在 Android 客户端的“下载与缓存”中手动开始同步。照片和演职员头像始终排除。',
+                imagePrewarmLabel: '后台预热同步图片',
+                imagePrewarmDesc: '按 Android 登记的尺寸配置，优先预热媒体库扫描新增和变更的图片。可在计划任务中运行「预热已有媒体图片」。预热文件暂存在转码目录。',
+                prewarmCacheLabel: '预热仓库：',
+                prewarmUpdatedLabel: '最后更新时间：',
+                refreshPrewarm: '刷新预热状态',
+                personAvatarsHeading: '演职员头像',
+                blockAvatarsLabel: '禁止保存演职员头像',
+                blockAvatarsDesc: '开启后，阻止远程演职员图片刮削、禁止将演职员头像写入磁盘，并拦截浏览影片时按需下载远程头像 URL（包括 TMDB 和 NFO 中的头像链接）。修改保存后立即生效，无需重启服务器。',
+                save: '保存',
+                statsHeading: '已有演职员图片统计与清理',
+                statPeopleLabel: '包含图片记录的演职员：',
+                statPeopleUnit: ' 位',
+                statFilesLabel: '本地头像文件数：',
+                statFilesUnit: ' 个',
+                statSizeLabel: '本地头像占用空间：',
+                statPathLabel: '演职员元数据目录：',
+                refreshStats: '刷新统计',
+                cleanupAvatars: '一键清理已有演职员图片',
+                cleanupDesc: '清理会清空所有演职员数据库中的图片记录，删除演职员元数据目录下的图片文件（jpg/jpeg/png/webp/gif/bmp/tbn/avif）并移除产生的空目录，不会删除 person.nfo 等元数据文件。',
+                filesCount: '（{count} 个文件）',
+                noPrewarmFiles: '暂无预热文件',
+                loadFailed: '获取失败',
+                configLoadFailed: '读取配置失败。',
+                saving: '正在保存…',
+                saveFailed: '保存失败。',
+                cleanupConfirm: '确定要清除所有演职员的图片记录，并删除演职员元数据目录下的已有图片文件吗？此操作不可撤销（不会删除 person.nfo 等元数据文件）。',
+                cleaning: '正在清理演职员图片，请稍候…',
+                cleanupDone: '清理完成。',
+                cleanupFailed: '清理失败。',
+                cleanupRequestFailed: '清理请求失败，请检查 Jellyfin 连接和管理员权限。'
+            }
+        };
+
+        function isZh() {
+            const lang = (
+                (window.globalize && typeof window.globalize.getCurrentLocale === 'function' && window.globalize.getCurrentLocale())
+                || document.documentElement.lang
+                || navigator.language
+                || ''
+            ).toLowerCase();
+            return lang === 'zh' || lang.startsWith('zh-') || lang.startsWith('zh_');
+        }
+
+        function t(key, vars) {
+            const dict = isZh() ? i18n.zh : i18n.en;
+            let text = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (i18n.en[key] || key);
+            if (vars) {
+                for (const k of Object.keys(vars)) {
+                    text = text.replaceAll('{' + k + '}', String(vars[k]));
+                }
+            }
+            return text;
+        }
+
+        function applyI18n() {
+            for (const el of page.querySelectorAll('[data-i18n]')) {
+                el.textContent = t(el.dataset.i18n);
+            }
+        }
+
+        applyI18n();
+
         function formatBytes(bytes) {
             const units = ['B', 'KB', 'MB', 'GB', 'TB'];
             let value = Number(bytes) || 0;
@@ -96,10 +198,10 @@
                 const bytes = stats.Bytes ?? stats.bytes ?? 0;
                 const files = stats.Files ?? stats.files ?? 0;
                 const updated = stats.LastUpdatedUtc ?? stats.lastUpdatedUtc;
-                prewarmSize.textContent = formatBytes(bytes) + '（' + files + ' 个文件）';
-                prewarmUpdated.textContent = updated ? new Date(updated).toLocaleString() : '暂无预热文件';
+                prewarmSize.textContent = formatBytes(bytes) + t('filesCount', { count: files });
+                prewarmUpdated.textContent = updated ? new Date(updated).toLocaleString() : t('noPrewarmFiles');
             } catch {
-                prewarmSize.textContent = prewarmUpdated.textContent = '获取失败';
+                prewarmSize.textContent = prewarmUpdated.textContent = t('loadFailed');
             } finally {
                 prewarmRefresh.disabled = false;
             }
@@ -118,13 +220,14 @@
                 statSize.textContent = formatBytes(stats.LocalFilesBytes ?? stats.localFilesBytes ?? 0);
                 statPath.textContent = stats.PeopleMetadataPath ?? stats.peopleMetadataPath ?? '-';
             } catch {
-                statPeople.textContent = statFiles.textContent = statSize.textContent = statPath.textContent = '获取失败';
+                statPeople.textContent = statFiles.textContent = statSize.textContent = statPath.textContent = t('loadFailed');
             } finally {
                 refreshBtn.disabled = false;
             }
         }
 
         page.addEventListener('pageshow', async () => {
+            applyI18n();
             saveBtn.disabled = true;
             saveStatus.textContent = '';
             cleanupStatus.textContent = '';
@@ -135,7 +238,7 @@
                 enabledCheckbox.checked = (config.Enabled ?? config.enabled) !== false;
                 saveBtn.disabled = false;
             } catch {
-                saveStatus.textContent = '读取配置失败。';
+                saveStatus.textContent = t('configLoadFailed');
             }
             await Promise.all([loadStats(), loadPrewarmStats()]);
         });
@@ -147,13 +250,13 @@
             config.ImagePrewarmEnabled = form.elements.ImagePrewarmEnabled.checked;
             config.Enabled = enabledCheckbox.checked;
             saveBtn.disabled = true;
-            saveStatus.textContent = '正在保存…';
+            saveStatus.textContent = t('saving');
             try {
                 const result = await ApiClient.updatePluginConfiguration(pluginId, config);
                 saveStatus.textContent = '';
                 Dashboard.processPluginConfigurationUpdateResult(result);
             } catch {
-                saveStatus.textContent = '保存失败。';
+                saveStatus.textContent = t('saveFailed');
             } finally {
                 saveBtn.disabled = false;
             }
@@ -163,11 +266,11 @@
         prewarmRefresh.addEventListener('click', loadPrewarmStats);
 
         cleanupBtn.addEventListener('click', async () => {
-            if (!confirm('确定要清除所有演职员的图片记录，并删除演职员元数据目录下的已有图片文件吗？此操作不可撤销（不会删除 person.nfo 等元数据文件）。')) {
+            if (!confirm(t('cleanupConfirm'))) {
                 return;
             }
             cleanupBtn.disabled = refreshBtn.disabled = saveBtn.disabled = true;
-            cleanupStatus.textContent = '正在清理演职员图片，请稍候…';
+            cleanupStatus.textContent = t('cleaning');
             try {
                 const res = await ApiClient.ajax({
                     type: 'POST',
@@ -175,11 +278,11 @@
                     dataType: 'json'
                 });
                 const ok = res.Success ?? res.success;
-                const msg = res.Message ?? res.message ?? (ok ? '清理完成。' : '清理失败。');
+                const msg = res.Message ?? res.message ?? (ok ? t('cleanupDone') : t('cleanupFailed'));
                 cleanupStatus.textContent = msg;
                 await loadStats();
             } catch {
-                cleanupStatus.textContent = '清理请求失败，请检查 Jellyfin 连接和管理员权限。';
+                cleanupStatus.textContent = t('cleanupRequestFailed');
             } finally {
                 cleanupBtn.disabled = refreshBtn.disabled = saveBtn.disabled = false;
             }

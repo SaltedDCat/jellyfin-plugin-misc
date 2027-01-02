@@ -5,9 +5,11 @@ namespace Jellyfin.Plugin.MultiSource;
 
 public sealed class NstrmScanTask(NstrmIndexService index, ILogger<NstrmScanTask> logger) : IScheduledTask
 {
-    public string Name => "扫描多源镜像文件 (NSTRM)";
+    public string Name => Plugin.T("Scan Multi-Source Mirror Files (NSTRM)", "扫描多源镜像文件 (NSTRM)");
     public string Key => "SaltedDCatMultiSourceScan";
-    public string Description => "扫描媒体库目录中的 .nstrm 等伴生镜像文件，并为各视频版本建立多播放源索引。";
+    public string Description => Plugin.T(
+        "Scans library directories for .nstrm and other sidecar mirror files and builds the multi-source index for each video version.",
+        "扫描媒体库目录中的 .nstrm 等伴生镜像文件，并为各视频版本建立多播放源索引。");
     public string Category => "SaltedDCat Multi Source";
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>

@@ -22,9 +22,16 @@ public sealed class Plugin : BasePlugin<Configuration>, IHasWebPages
     private static Plugin? _instance;
     internal static Configuration Settings => _instance?.Configuration ?? new Configuration { Enabled = false };
 
+    internal static bool IsChinese =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
+
+    internal static string T(string en, string zh) => IsChinese ? zh : en;
+
     public Plugin(IApplicationPaths paths, IXmlSerializer serializer) : base(paths, serializer) => _instance = this;
     public override string Name => "SaltedDCat Msg Pusher";
-    public override string Description => "将仪表盘新增警告推送到 Server酱 Max。";
+    public override string Description => T(
+        "Sends new dashboard alerts via ServerChan Max.",
+        "将仪表盘新增警告推送到 Server酱 Max。");
     public override Guid Id => new("93e91cb1-730e-475e-a728-395fc271ba79");
 
     public IEnumerable<PluginPageInfo> GetPages()

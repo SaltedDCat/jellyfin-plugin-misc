@@ -1,7 +1,7 @@
 {
   "guid": "835ef711-094b-4d5a-b158-6a294ad0f0c7",
   "name": "SaltedDCat Page Cache",
-  "description": "为 Jellyfin Web 提供媒体详情、下级列表及用户数据的版本信息，支持跨页面缓存复用。",
+  "description": "Supplies version information for media cards, child lists and user data to the version-aware Jellyfin Web client.",
   "targetAbi": "12.1.0.0",
   "version": "0.1.0.0",
   "status": "Active",

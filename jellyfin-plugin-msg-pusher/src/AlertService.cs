@@ -48,7 +48,9 @@ internal sealed class AlertService(IActivityManager activity, IHttpClientFactory
             Content = JsonContent.Create(new
             {
                 title = $"Jellyfin · {name}",
-                desp = $"事件时间：{date.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}"
+                desp = Plugin.IsChinese
+                    ? $"事件时间：{date.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}"
+                    : $"Event time: {date.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}"
             })
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);

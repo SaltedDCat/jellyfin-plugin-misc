@@ -22,9 +22,16 @@ public sealed class Plugin : BasePlugin<Configuration>, IHasWebPages
     private static Plugin? _instance;
     internal static Configuration Settings => _instance?.Configuration ?? new Configuration { Enabled = false };
 
+    internal static bool IsChinese =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
+
+    internal static string T(string en, string zh) => IsChinese ? zh : en;
+
     public Plugin(IApplicationPaths paths, IXmlSerializer serializer) : base(paths, serializer) => _instance = this;
     public override string Name => "SaltedDCat Modern Search";
-    public override string Description => "多语种标题检索，支持简繁、拼音、混拼和关键词乱序。";
+    public override string Description => T(
+        "Multilingual title search supporting Simplified/Traditional Chinese, Pinyin, mixed Pinyin, and out-of-order keywords.",
+        "多语种标题检索，支持简繁、拼音、混拼和关键词乱序。");
     public override Guid Id => new("5a87a574-062b-4d64-8daf-acd4ee0b5e91");
 
     public IEnumerable<PluginPageInfo> GetPages()

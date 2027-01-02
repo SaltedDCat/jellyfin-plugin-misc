@@ -263,7 +263,9 @@ internal sealed class ScanMonitorService(
 
         var (id, name, path, itemType, libraryName) = ExtractItemInfo(item);
         var reason = ScanStateStore.FormatUpdateReason(args.UpdateReason);
-        var detail = reason == "无变化" ? "新增条目" : $"新增条目（{reason}）";
+        var detail = args.UpdateReason == ItemUpdateType.None
+            ? Plugin.T("Item added", "新增条目")
+            : Plugin.T($"Item added ({reason})", $"新增条目（{reason}）");
         store.RecordItemEvent("added", id, name, path, itemType, libraryName, detail);
     }
 
@@ -292,7 +294,7 @@ internal sealed class ScanMonitorService(
         }
 
         var (id, name, path, itemType, libraryName) = ExtractItemInfo(item);
-        store.RecordItemEvent("removed", id, name, path, itemType, libraryName, "条目已移除");
+        store.RecordItemEvent("removed", id, name, path, itemType, libraryName, Plugin.T("Item removed", "条目已移除"));
     }
 
     private void OnRefreshStarted(object? sender, GenericEventArgs<BaseItem> args)
@@ -371,7 +373,7 @@ internal sealed class ScanMonitorService(
                 LastResultStatus: _lastTrickplayResultStatus,
                 LastErrorMessage: _lastTrickplayErrorMessage),
                 recordEntry: true,
-                entryDetail: "开始执行预览图生成任务",
+                entryDetail: Plugin.T("Started trickplay generation task", "开始执行预览图生成任务"),
                 forceBroadcast: true);
             return;
         }
@@ -379,7 +381,7 @@ internal sealed class ScanMonitorService(
         if (IsMoveTrickplayTask(worker))
         {
             RefreshVirtualFolderCache();
-            store.RecordTaskEntry(worker.Name, worker.ScheduledTask.Key, "开始执行预览图迁移任务");
+            store.RecordTaskEntry(worker.Name, worker.ScheduledTask.Key, Plugin.T("Started trickplay migration task", "开始执行预览图迁移任务"));
             return;
         }
 
@@ -413,7 +415,7 @@ internal sealed class ScanMonitorService(
             LastResultStatus: _lastResultStatus,
             LastErrorMessage: _lastErrorMessage),
             recordEntry: true,
-            entryDetail: "开始执行媒体库扫描任务",
+            entryDetail: Plugin.T("Started library scan task", "开始执行媒体库扫描任务"),
             forceBroadcast: true);
     }
 
@@ -464,11 +466,15 @@ internal sealed class ScanMonitorService(
             var tpElapsed = tpResult.EndTimeUtc - tpResult.StartTimeUtc;
             var tpStatusText = FormatTaskStatus(tpResult.Status);
             var tpDetail = tpElapsed >= TimeSpan.Zero
-                ? $"预览图生成任务{tpStatusText}（耗时 {tpElapsed.TotalSeconds:0.0}s）"
-                : $"预览图生成任务{tpStatusText}";
+                ? Plugin.T(
+                    $"Trickplay generation task {tpStatusText} ({tpElapsed.TotalSeconds:0.0}s)",
+                    $"预览图生成任务{tpStatusText}（耗时 {tpElapsed.TotalSeconds:0.0}s）")
+                : Plugin.T(
+                    $"Trickplay generation task {tpStatusText}",
+                    $"预览图生成任务{tpStatusText}");
             if (!string.IsNullOrWhiteSpace(tpResult.ErrorMessage))
             {
-                tpDetail = $"{tpDetail}：{tpResult.ErrorMessage}";
+                tpDetail = Plugin.IsChinese ? $"{tpDetail}：{tpResult.ErrorMessage}" : $"{tpDetail}: {tpResult.ErrorMessage}";
             }
 
             _trickplayTaskStartedUtc = null;
@@ -499,11 +505,15 @@ internal sealed class ScanMonitorService(
             var mvElapsed = mvResult.EndTimeUtc - mvResult.StartTimeUtc;
             var mvStatusText = FormatTaskStatus(mvResult.Status);
             var mvDetail = mvElapsed >= TimeSpan.Zero
-                ? $"预览图迁移任务{mvStatusText}（耗时 {mvElapsed.TotalSeconds:0.0}s）"
-                : $"预览图迁移任务{mvStatusText}";
+                ? Plugin.T(
+                    $"Trickplay migration task {mvStatusText} ({mvElapsed.TotalSeconds:0.0}s)",
+                    $"预览图迁移任务{mvStatusText}（耗时 {mvElapsed.TotalSeconds:0.0}s）")
+                : Plugin.T(
+                    $"Trickplay migration task {mvStatusText}",
+                    $"预览图迁移任务{mvStatusText}");
             if (!string.IsNullOrWhiteSpace(mvResult.ErrorMessage))
             {
-                mvDetail = $"{mvDetail}：{mvResult.ErrorMessage}";
+                mvDetail = Plugin.IsChinese ? $"{mvDetail}：{mvResult.ErrorMessage}" : $"{mvDetail}: {mvResult.ErrorMessage}";
             }
 
             store.RecordTaskEntry(
@@ -528,11 +538,15 @@ internal sealed class ScanMonitorService(
         var statusText = FormatTaskStatus(result.Status);
 
         var detail = elapsed >= TimeSpan.Zero
-            ? $"扫描任务{statusText}（耗时 {elapsed.TotalSeconds:0.0}s）"
-            : $"扫描任务{statusText}";
+            ? Plugin.T(
+                $"Library scan task {statusText} ({elapsed.TotalSeconds:0.0}s)",
+                $"扫描任务{statusText}（耗时 {elapsed.TotalSeconds:0.0}s）")
+            : Plugin.T(
+                $"Library scan task {statusText}",
+                $"扫描任务{statusText}");
         if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
         {
-            detail = $"{detail}：{result.ErrorMessage}";
+            detail = Plugin.IsChinese ? $"{detail}：{result.ErrorMessage}" : $"{detail}: {result.ErrorMessage}";
         }
 
         _currentTaskStartedUtc = null;
@@ -557,10 +571,10 @@ internal sealed class ScanMonitorService(
 
     private static string FormatTaskStatus(TaskCompletionStatus status) => status switch
     {
-        TaskCompletionStatus.Completed => "已完成",
-        TaskCompletionStatus.Cancelled => "已取消",
-        TaskCompletionStatus.Aborted => "已中止",
-        TaskCompletionStatus.Failed => "失败",
+        TaskCompletionStatus.Completed => Plugin.T("completed", "已完成"),
+        TaskCompletionStatus.Cancelled => Plugin.T("cancelled", "已取消"),
+        TaskCompletionStatus.Aborted => Plugin.T("aborted", "已中止"),
+        TaskCompletionStatus.Failed => Plugin.T("failed", "失败"),
         _ => status.ToString()
     };
 

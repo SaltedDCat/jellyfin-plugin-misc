@@ -39,8 +39,15 @@ public sealed class Plugin : BasePlugin<Configuration>, IHasWebPages
 
     public Plugin(IApplicationPaths paths, IXmlSerializer serializer) : base(paths, serializer) => _instance = this;
 
+    internal static bool IsChinese =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
+
+    internal static string T(string en, string zh) => IsChinese ? zh : en;
+
     public override string Name => "SaltedDCat WebDAV Proxy";
-    public override string Description => "在 Jellyfin 同源路径下反向代理 WebDAV，消除跨域重复 CORS preflight，支持凭据托管（方式 C）、同域重定向处理、PROPFIND 路径改写与完整 WebDAV 方法。";
+    public override string Description => T(
+        "Reverse-proxies WebDAV under a same-origin Jellyfin path to eliminate repeated cross-origin CORS preflights, supporting managed credentials (Mode C), same-origin redirect handling, PROPFIND path rewriting, and full WebDAV methods.",
+        "在 Jellyfin 同源路径下反向代理 WebDAV，消除跨域重复 CORS preflight，支持凭据托管（方式 C）、同域重定向处理、PROPFIND 路径改写与完整 WebDAV 方法。");
     public override Guid Id => new("c8e4b7a2-53f1-4d96-9e2b-7a1c6f48d305");
 
     public IEnumerable<PluginPageInfo> GetPages()

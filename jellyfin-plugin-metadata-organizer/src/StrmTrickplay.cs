@@ -37,9 +37,11 @@ internal static class StrmTrickplayImport
 
 public sealed class StrmTrickplayTask(ILibraryManager library, TrickplayManager manager, ILogger<StrmTrickplayTask> log) : IScheduledTask
 {
-    public string Name => "补登记 STRM 进度条预览图";
+    public string Name => Plugin.T("Backfill STRM trickplay previews", "补登记 STRM 进度条预览图");
     public string Key => "MetadataOrganizerRepairStrmTrickplay";
-    public string Description => "检查已启用子目录存储的媒体库，将已有的同名预览图登记到缺少 Trickplay 索引的 STRM 条目。";
+    public string Description => Plugin.T(
+        "Scans libraries with subdirectory storage enabled and registers existing trickplay tiles for STRM items missing trickplay metadata.",
+        "检查已启用子目录存储的媒体库，将已有的同名预览图登记到缺少 Trickplay 索引的 STRM 条目。");
     public string Category => "SaltedDCat Metadata Organizer";
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>
         [new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger, TimeOfDayTicks = TimeSpan.FromHours(4).Ticks }];
@@ -90,6 +92,8 @@ public sealed class StrmTrickplayTask(ILibraryManager library, TrickplayManager 
         }
         progress.Report(100);
         log.LogInformation("STRM Trickplay 补登记完成：已补登记 {Registered}，失败 {Failed}", registered, failed);
-        if (failed > 0) throw new IOException($"{failed} 个 STRM 条目补登记失败，详情见 Jellyfin 日志。");
+        if (failed > 0) throw new IOException(Plugin.IsChinese
+            ? $"{failed} 个 STRM 条目补登记失败，详情见 Jellyfin 日志。"
+            : $"{failed} STRM item(s) failed to register trickplay previews. Check the Jellyfin logs for details.");
     }
 }

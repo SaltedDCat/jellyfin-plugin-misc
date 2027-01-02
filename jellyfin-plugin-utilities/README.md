@@ -12,7 +12,7 @@ Authenticated clients can use `GET /Utilities/ImageSync/Status`, `GET /Utilities
 
 ### Background prewarming
 
-Enable **后台预热同步图片** on the plugin configuration page to prewarm artwork for registered Android display profiles. The plugin processes additions and changes during media library scans and runs another pass when a scan finishes. The **预热已有媒体图片** scheduled task fills in older artwork. It runs daily at 03:00 by default and can also be started manually. Changes take priority over the older artwork.
+Enable **Prewarm synced artwork in background** on the plugin configuration page to prewarm artwork for registered Android display profiles. The plugin processes additions and changes during media library scans and runs another pass when a scan finishes. The **Prewarm existing media artwork** scheduled task fills in older artwork. It runs daily at 03:00 by default and can also be started manually. Changes take priority over the older artwork.
 
 Prewarmed files live in `utilities-image-sync` under Jellyfin’s configured transcoding directory and expire through its normal transcoding cleanup. The plugin page reports the staged file count, size, and latest write time. Android keeps using the standard image endpoints and starts downloading immediately.
 

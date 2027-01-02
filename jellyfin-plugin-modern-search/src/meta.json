@@ -1,7 +1,7 @@
 {
   "guid": "5a87a574-062b-4d64-8daf-acd4ee0b5e91",
   "name": "SaltedDCat Modern Search",
-  "description": "多语种标题检索，支持简繁、拼音、混拼和关键词乱序。",
+  "description": "Multilingual title search supporting Simplified/Traditional Chinese, Pinyin, mixed Pinyin, and out-of-order keywords.",
   "targetAbi": "12.1.0.0",
   "version": "1.0.0.3",
   "status": "Active",

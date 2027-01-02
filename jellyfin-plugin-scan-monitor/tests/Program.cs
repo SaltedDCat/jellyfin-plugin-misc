@@ -58,9 +58,15 @@ static void Assert(bool condition, string message)
         var filteredKind = store.GetSnapshot(kind: "refresh");
         Assert(filteredKind.Entries.Count == 2, "Refresh kind filter failed");
 
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
+        var reasonEn = ScanStateStore.FormatUpdateReason(ItemUpdateType.MetadataImport | ItemUpdateType.ImageUpdate);
+        Assert(reasonEn.Contains("Metadata import") && reasonEn.Contains("Image update"), $"Unexpected en-US reason text: {reasonEn}");
+        Assert(ScanStateStore.FormatUpdateReason(ItemUpdateType.None) == "Unchanged", "en-US None reason label mismatch");
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("zh-CN");
         var reasonText = ScanStateStore.FormatUpdateReason(ItemUpdateType.MetadataImport | ItemUpdateType.ImageUpdate);
         Assert(reasonText.Contains("元数据导入") && reasonText.Contains("图片更新"), $"Unexpected reason text: {reasonText}");
         Assert(ScanStateStore.FormatUpdateReason(ItemUpdateType.None) == "无变化", "None reason label mismatch");
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
 
         // SSE received events
         Assert(reader.TryRead(out var firstMsg) && firstMsg.EventType == "entry", "Expected SSE entry message");
@@ -253,11 +259,12 @@ static void Assert(bool condition, string message)
     var pDone = ScanLogFilter.TryParseTrickplayLog("Information", tpCat, "Finished creation of trickplay files for /media/movies/A.mkv");
     Assert(pDone is { EventType: "trickplay_completed", Path: "/media/movies/A.mkv" }, "Trickplay completed parse failed");
 
+    System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
     var pDisc = ScanLogFilter.TryParseTrickplayLog("INFO", tpCat, "Discovered existing trickplay 320 - 10x10 (120 thumbnails, 10000ms interval) for /media/movies/B.mkv");
-    Assert(pDisc is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/B.mkv" } && pDisc.Detail.Contains("120 张") && pDisc.Detail.Contains("10000ms"), "Trickplay discovered parse failed");
+    Assert(pDisc is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/B.mkv" } && pDisc.Detail.Contains("120 thumbnails") && pDisc.Detail.Contains("10000ms"), "Trickplay discovered parse failed");
 
     var pMoved = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Moved trickplay images for Interstellar to /media/movies/Interstellar.trickplay/320 - 10x10");
-    Assert(pMoved is { EventType: "trickplay_info", ItemName: "Interstellar", Path: "/media/movies/Interstellar.trickplay/320 - 10x10" } && pMoved.Detail.Contains("已迁移"), "Trickplay moved parse failed");
+    Assert(pMoved is { EventType: "trickplay_info", ItemName: "Interstellar", Path: "/media/movies/Interstellar.trickplay/320 - 10x10" } && pMoved.Detail.Contains("Moved trickplay"), "Trickplay moved parse failed");
 
     var pOrphan = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Removed orphaned trickplay DB entry width=320 for /media/movies/C.mkv");
     Assert(pOrphan is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/C.mkv" } && pOrphan.Detail.Contains("320px"), "Trickplay orphan removed parse failed");
@@ -273,7 +280,14 @@ static void Assert(bool condition, string message)
     Assert(qOrphan is { EventType: "trickplay_info", Width: 320, Path: "/media/movies/C.mkv" }, "Quoted trickplay orphan parse failed");
 
     var qMoved = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Moved trickplay images for \"Interstellar\" to \"/media/movies/Interstellar.trickplay/320 - 10x10\"");
-    Assert(qMoved is { EventType: "trickplay_info", ItemName: "Interstellar", Path: "/media/movies/Interstellar.trickplay/320 - 10x10" } && qMoved.Detail == "已迁移预览图至 /media/movies/Interstellar.trickplay/320 - 10x10", "Quoted trickplay moved parse failed");
+    Assert(qMoved is { EventType: "trickplay_info", ItemName: "Interstellar", Path: "/media/movies/Interstellar.trickplay/320 - 10x10" } && qMoved.Detail == "Moved trickplay images to /media/movies/Interstellar.trickplay/320 - 10x10", "Quoted trickplay moved parse failed");
+
+    System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("zh-CN");
+    var pDiscZh = ScanLogFilter.TryParseTrickplayLog("INFO", tpCat, "Discovered existing trickplay 320 - 10x10 (120 thumbnails, 10000ms interval) for /media/movies/B.mkv");
+    Assert(pDiscZh is { EventType: "trickplay_info" } && pDiscZh.Detail.Contains("120 张"), "zh-CN trickplay discovered parse failed");
+    var qMovedZh = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Moved trickplay images for \"Interstellar\" to \"/media/movies/Interstellar.trickplay/320 - 10x10\"");
+    Assert(qMovedZh is { EventType: "trickplay_info" } && qMovedZh.Detail == "已迁移预览图至 /media/movies/Interstellar.trickplay/320 - 10x10", "zh-CN quoted trickplay moved parse failed");
+    System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
 
     var qDisc = ScanLogFilter.TryParseTrickplayLog("INF", tpCat, "Discovered existing trickplay 320 - 10x10 (120 thumbnails, 10000ms interval) for \"/media/movies/Say \\\"Hi\\\".mkv\"");
     Assert(qDisc is { EventType: "trickplay_info", Path: "/media/movies/Say \"Hi\".mkv" }, "Escaped-quote trickplay discovered parse failed");

@@ -83,7 +83,9 @@ public sealed class PersonAvatarCleanupService
     {
         if (!await _cleanupLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
-            return new CleanupResult(false, 0, 0, 0, 0, 0, "清理任务正在进行中，请稍候。");
+            return new CleanupResult(false, 0, 0, 0, 0, 0, Plugin.T(
+                "Cleanup is already in progress. Please wait.",
+                "清理任务正在进行中，请稍候。"));
         }
 
         try
@@ -156,8 +158,11 @@ public sealed class PersonAvatarCleanupService
             freedBytes += dirResult.FreedBytes;
             failedFiles += dirResult.FailedFilesCount;
 
-            var message = $"清理完成：已清除 {clearedPeople} 位演职员的图片记录，删除 {deletedFiles} 个文件，释放 {FormatBytes(freedBytes)}，移除 {dirResult.RemovedEmptyDirsCount} 个空目录" +
-                (failedFiles > 0 ? $"（{failedFiles} 个文件删除失败，请查看日志）。" : "。");
+            var message = Plugin.IsChinese
+                ? $"清理完成：已清除 {clearedPeople} 位演职员的图片记录，删除 {deletedFiles} 个文件，释放 {FormatBytes(freedBytes)}，移除 {dirResult.RemovedEmptyDirsCount} 个空目录" +
+                    (failedFiles > 0 ? $"（{failedFiles} 个文件删除失败，请查看日志）。" : "。")
+                : $"Cleanup completed: cleared image records for {clearedPeople} people, deleted {deletedFiles} files, freed {FormatBytes(freedBytes)}, and removed {dirResult.RemovedEmptyDirsCount} empty directories" +
+                    (failedFiles > 0 ? $" ({failedFiles} files failed to delete; check logs)." : ".");
 
             _logger.LogInformation("{Message}", message);
 

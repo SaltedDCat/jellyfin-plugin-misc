@@ -51,9 +51,16 @@ public sealed class Plugin : BasePlugin<OrganizerConfiguration>
         }
     }
 
+    internal static bool IsChinese =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
+
+    internal static string T(string en, string zh) => IsChinese ? zh : en;
+
     public override Guid Id => new("d0a9e255-68a2-4a55-9857-e41b7fc7fc18");
     public override string Name => "SaltedDCat Metadata Organizer";
-    public override string Description => "按媒体库将视频的图片、NFO 和 Trickplay 存入子目录。";
+    public override string Description => T(
+        "Organizes video JPG, NFO, and Trickplay files into subdirectories per library.",
+        "按媒体库将视频的图片、NFO 和 Trickplay 存入子目录。");
 }
 
 public sealed class Registration : IPluginServiceRegistrator

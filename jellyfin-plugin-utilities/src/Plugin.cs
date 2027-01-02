@@ -34,9 +34,16 @@ public sealed class Plugin : BasePlugin<Configuration>, IHasWebPages
         _instance = this;
     }
 
+    internal static bool IsChinese =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
+
+    internal static string T(string en, string zh) => IsChinese ? zh : en;
+
     public override Guid Id => new(PluginGuidString);
     public override string Name => "SaltedDCat Utilities";
-    public override string Description => "提供媒体图片增量同步、演职员头像拦截与清理功能。";
+    public override string Description => T(
+        "Provides incremental media artwork sync and person avatar blocking and cleanup.",
+        "提供媒体图片增量同步、演职员头像拦截与清理功能。");
 
     public IEnumerable<PluginPageInfo> GetPages()
     {

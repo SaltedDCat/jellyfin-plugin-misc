@@ -25,8 +25,9 @@ function parseArgs(argv) {
     }
 
     if (!version) {
-        const versionFile = path.join(pluginRoot, 'VERSION');
-        version = fs.readFileSync(versionFile, 'utf8').trim();
+        // Web-only releases can advance independently of the backend package.
+        const versions = ['VERSION', 'web/VERSION'].map(file => fs.readFileSync(path.join(pluginRoot, file), 'utf8').trim());
+        version = versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).pop();
     }
 
     return { version, outPath, copyTo };

@@ -1,7 +1,7 @@
 {
   "guid": "93e91cb1-730e-475e-a728-395fc271ba79",
   "name": "SaltedDCat Msg Pusher",
-  "description": "将仪表盘新增警告推送到 Server酱 Max。",
+  "description": "Sends new dashboard alerts via ServerChan Max.",
   "targetAbi": "12.1.0.0",
   "version": "0.1.0.2",
   "status": "Active",

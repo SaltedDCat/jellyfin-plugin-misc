@@ -256,7 +256,7 @@ internal static partial class NstrmParser
             var baseName = fileName[..^ext.Length];
             if (baseName.Length == 0)
             {
-                report?.Invoke(mirrorPath, "缺少文件名前缀");
+                report?.Invoke(mirrorPath, Plugin.T("Missing filename prefix", "缺少文件名前缀"));
                 continue;
             }
 
@@ -273,7 +273,7 @@ internal static partial class NstrmParser
 
             if (hit is null)
             {
-                report?.Invoke(mirrorPath, "无匹配视频");
+                report?.Invoke(mirrorPath, Plugin.T("No matching video", "无匹配视频"));
                 continue;
             }
 
@@ -285,7 +285,7 @@ internal static partial class NstrmParser
                     var content = File.ReadAllText(mirrorPath, Encoding.UTF8);
                     if (string.IsNullOrWhiteSpace(content))
                     {
-                        report?.Invoke(mirrorPath, "空文件");
+                        report?.Invoke(mirrorPath, Plugin.T("Empty file", "空文件"));
                         continue;
                     }
 
@@ -293,7 +293,7 @@ internal static partial class NstrmParser
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    report?.Invoke(mirrorPath, "读取失败 · " + ex.GetType().Name);
+                    report?.Invoke(mirrorPath, Plugin.T("Read failed · ", "读取失败 · ") + ex.GetType().Name);
                     continue;
                 }
             }
@@ -304,7 +304,7 @@ internal static partial class NstrmParser
 
             if (parsed is null || string.IsNullOrWhiteSpace(parsed.Url))
             {
-                report?.Invoke(mirrorPath, "内容解析失败");
+                report?.Invoke(mirrorPath, Plugin.T("Failed to parse content", "内容解析失败"));
                 continue;
             }
 

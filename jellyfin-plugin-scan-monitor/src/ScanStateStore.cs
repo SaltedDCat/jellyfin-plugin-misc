@@ -173,7 +173,7 @@ public sealed class ScanStateStore
                 path,
                 itemType,
                 libraryName,
-                "开始刷新元数据",
+                Plugin.T("Started metadata refresh", "开始刷新元数据"),
                 category: null,
                 itemId: itemId == Guid.Empty ? null : itemId);
             stateJson = BuildThrottledStateJsonLocked(force: true)!;
@@ -235,13 +235,13 @@ public sealed class ScanStateStore
         string stateJson;
         lock (_gate)
         {
-            string detail = "刷新完成";
+            string detail = Plugin.T("Refresh completed", "刷新完成");
             if (_activeRefreshes.Remove(itemId, out var existing))
             {
                 var elapsed = now - existing.StartedUtc;
                 if (elapsed >= TimeSpan.Zero)
                 {
-                    detail = $"刷新完成（耗时 {FormatDuration(elapsed)}）";
+                    detail = Plugin.T($"Refresh completed ({FormatDuration(elapsed)})", $"刷新完成（耗时 {FormatDuration(elapsed)}）");
                 }
             }
 
@@ -283,7 +283,7 @@ public sealed class ScanStateStore
                 entry = AppendEntryLocked(
                     DateTime.UtcNow,
                     kind,
-                    status.TaskName ?? "媒体库扫描",
+                    status.TaskName ?? Plugin.T("Library scan", "媒体库扫描"),
                     string.Empty,
                     "ScheduledTask",
                     string.Empty,
@@ -325,7 +325,7 @@ public sealed class ScanStateStore
                 entry = AppendEntryLocked(
                     DateTime.UtcNow,
                     kind,
-                    status.TaskName ?? "生成进度条预览图",
+                    status.TaskName ?? Plugin.T("Generate trickplay images", "生成进度条预览图"),
                     string.Empty,
                     "ScheduledTask",
                     string.Empty,
@@ -474,12 +474,16 @@ public sealed class ScanStateStore
                     if (!string.IsNullOrWhiteSpace(existing.Path)) resolvedPath = existing.Path;
 
                     var elapsed = timestampUtc - existing.StartedUtc;
-                    var widthPart = !string.IsNullOrWhiteSpace(existing.Detail) ? $"{existing.Detail}，" : string.Empty;
+                    var widthPart = !string.IsNullOrWhiteSpace(existing.Detail)
+                        ? (Plugin.IsChinese ? $"{existing.Detail}，" : $"{existing.Detail}, ")
+                        : string.Empty;
                     detail = elapsed >= TimeSpan.Zero
-                        ? $"预览图生成完成（{widthPart}耗时 {FormatDuration(elapsed)}）"
+                        ? Plugin.T(
+                            $"Trickplay generation completed ({widthPart}{FormatDuration(elapsed)})",
+                            $"预览图生成完成（{widthPart}耗时 {FormatDuration(elapsed)}）")
                         : !string.IsNullOrWhiteSpace(existing.Detail)
-                            ? $"预览图生成完成（{existing.Detail}）"
-                            : "预览图生成完成";
+                            ? Plugin.T($"Trickplay generation completed ({existing.Detail})", $"预览图生成完成（{existing.Detail}）")
+                            : Plugin.T("Trickplay generation completed", "预览图生成完成");
                 }
 
                 _trickplayCompleted++;
@@ -971,7 +975,7 @@ public sealed class ScanStateStore
     {
         if (reason == ItemUpdateType.None)
         {
-            return "无变化";
+            return Plugin.T("Unchanged", "无变化");
         }
 
         var parts = new List<string>(4);
@@ -984,12 +988,12 @@ public sealed class ScanStateStore
 
             var label = flag.ToString() switch
             {
-                "MetadataDownload" => "元数据下载",
-                "MetadataImport" => "元数据导入",
-                "MetadataEdit" => "元数据编辑",
-                "ImageUpdate" => "图片更新",
-                "LocalShare" => "本地共享",
-                "OtherUser" => "用户数据",
+                "MetadataDownload" => Plugin.T("Metadata download", "元数据下载"),
+                "MetadataImport" => Plugin.T("Metadata import", "元数据导入"),
+                "MetadataEdit" => Plugin.T("Metadata edit", "元数据编辑"),
+                "ImageUpdate" => Plugin.T("Image update", "图片更新"),
+                "LocalShare" => Plugin.T("Local share", "本地共享"),
+                "OtherUser" => Plugin.T("User data", "用户数据"),
                 "None" => null,
                 var other => other
             };

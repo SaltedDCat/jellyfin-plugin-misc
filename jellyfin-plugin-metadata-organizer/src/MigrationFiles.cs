@@ -3,7 +3,9 @@ using System.Xml.Linq;
 
 namespace Jellyfin.Plugin.MetadataOrganizer;
 
-internal sealed class DestinationConflict(string path) : IOException($"目标内容不同，保留来源和目标：{path}");
+internal sealed class DestinationConflict(string path) : IOException(Plugin.IsChinese
+    ? $"目标内容不同，保留来源和目标：{path}"
+    : $"Destination content differs; keeping both source and destination: {path}");
 
 internal static class MigrationFiles
 {
@@ -18,7 +20,9 @@ internal static class MigrationFiles
         for (FileSystemInfo? part = new FileInfo(path); part != null; part = Directory.GetParent(part.FullName))
         {
             if (part.LinkTarget is not null)
-                throw new IOException($"迁移路径包含符号链接：{part.FullName}");
+                throw new IOException(Plugin.IsChinese
+                    ? $"迁移路径包含符号链接：{part.FullName}"
+                    : $"Migration path contains a symbolic link: {part.FullName}");
         }
     }
 
@@ -42,7 +46,9 @@ internal static class MigrationFiles
                     using var input = File.OpenRead(source);
                     await input.CopyToAsync(output, token);
                 }
-                if (!Enumerable.SequenceEqual(sourceHash, await Hash(temp, token))) throw new IOException($"复制校验失败：{source}");
+                if (!Enumerable.SequenceEqual(sourceHash, await Hash(temp, token))) throw new IOException(Plugin.IsChinese
+                    ? $"复制校验失败：{source}"
+                    : $"Copy verification failed: {source}");
                 try { File.Move(temp, target); }
                 catch (IOException) when (File.Exists(target)) { }
             }
@@ -63,7 +69,9 @@ internal static class MigrationFiles
         try
         {
             await File.WriteAllBytesAsync(temp, contents, token);
-            if (!Enumerable.SequenceEqual(wanted, await Hash(temp, token))) throw new IOException($"复制校验失败：{source}");
+            if (!Enumerable.SequenceEqual(wanted, await Hash(temp, token))) throw new IOException(Plugin.IsChinese
+                ? $"复制校验失败：{source}"
+                : $"Copy verification failed: {source}");
             if (!Enumerable.SequenceEqual(SHA256.HashData(original), await Hash(source, token))) throw new DestinationConflict(source);
             token.ThrowIfCancellationRequested();
             File.Move(temp, target, overwrite: true);

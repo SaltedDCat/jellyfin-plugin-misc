@@ -1,7 +1,7 @@
 {
   "guid": "c8e4b7a2-53f1-4d96-9e2b-7a1c6f48d305",
   "name": "SaltedDCat WebDAV Proxy",
-  "description": "在 Jellyfin 同源路径下反向代理 WebDAV，消除跨域重复 CORS preflight，支持凭据托管（方式 C）、同域重定向处理、PROPFIND 路径改写与完整 WebDAV 方法。",
+  "description": "Reverse-proxies WebDAV under a same-origin Jellyfin path to eliminate repeated cross-origin CORS preflights, supporting managed credentials (Mode C), same-origin redirect handling, PROPFIND path rewriting, and full WebDAV methods.",
   "targetAbi": "12.1.0.0",
   "version": "0.1.0.0",
   "status": "Active",

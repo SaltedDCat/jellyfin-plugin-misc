@@ -159,8 +159,10 @@ internal sealed class ImagePrewarmService(
 // Jellyfin discovers public IScheduledTask implementations from the plugin assembly.
 public sealed class ImagePrewarmBackfillTask(IServiceProvider services) : IScheduledTask
 {
-    public string Name => "预热已有媒体图片";
-    public string Description => "按 Android 已登记的同步配置，将现有媒体图片预热到转码目录。";
+    public string Name => Plugin.T("Prewarm existing media artwork", "预热已有媒体图片");
+    public string Description => Plugin.T(
+        "Prewarms existing media artwork into the transcoding directory for registered Android sync profiles.",
+        "按 Android 已登记的同步配置，将现有媒体图片预热到转码目录。");
     public string Category => "SaltedDCat Utilities";
     public string Key => "SaltedDCatUtilitiesPrewarmExistingArtwork";
 

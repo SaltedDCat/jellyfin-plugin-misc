@@ -372,7 +372,7 @@ public sealed class NstrmIndexService
         foreach (var video in videos)
         {
             if (files.Contains(video.Path) || Directory.Exists(video.Path)) present.Add(video);
-            else issues.Add(new("MissingVideo", video.Path, "目录中没有该文件", started, video.Id, video.Name, video.Type));
+            else issues.Add(new("MissingVideo", video.Path, Plugin.T("File not found in directory", "目录中没有该文件"), started, video.Id, video.Name, video.Type));
         }
 
         var mirrors = NstrmParser.MatchDirectoryMirrors(present, mirrorFiles, extensions, config,
@@ -380,7 +380,7 @@ public sealed class NstrmIndexService
         foreach (var group in present.GroupBy(v => v.Path, files.Comparer).Where(g => g.Count() > 1))
         {
             foreach (var video in group)
-                issues.Add(new("DuplicatePath", group.Key, "多个条目共享路径", started, video.Id, video.Name,
+                issues.Add(new("DuplicatePath", group.Key, Plugin.T("Multiple items share this path", "多个条目共享路径"), started, video.Id, video.Name,
                     video.Type, mirrors.Count(m => m.OwnerVersionId == video.Id)));
         }
 

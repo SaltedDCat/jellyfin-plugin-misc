@@ -355,7 +355,9 @@ public sealed partial class WebDavProxyService : IDisposable
     {
         if (!TryNormalizeUpstream(upstreamUrl, out var upstreamBase))
         {
-            return new TestResult(false, "上游地址无效：必须为 http/https 且不包含账号密码、查询参数或片段。");
+            return new TestResult(false, Plugin.T(
+                "Invalid upstream URL: must use http/https without credentials, query parameters, or fragments.",
+                "上游地址无效：必须为 http/https 且不包含账号密码、查询参数或片段。"));
         }
 
         var effectiveTimeout = Math.Clamp(timeoutSeconds <= 0 ? 15 : timeoutSeconds, 1, 120);
@@ -384,18 +386,24 @@ public sealed partial class WebDavProxyService : IDisposable
                     var location = response.Headers.Location;
                     if (location is null)
                     {
-                        return new TestResult(false, $"上游返回 {status} 重定向但缺少 Location 头。");
+                        return new TestResult(false, Plugin.T(
+                            $"Upstream returned HTTP {status} redirect without a Location header.",
+                            $"上游返回 {status} 重定向但缺少 Location 头。"));
                     }
 
                     var target = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
                     if (!IsSameOrigin(target, upstreamBase))
                     {
-                        return new TestResult(false, $"上游返回跨域重定向（{target.Host}），已拦截。");
+                        return new TestResult(false, Plugin.T(
+                            $"Upstream returned a cross-origin redirect ({target.Host}), which was blocked.",
+                            $"上游返回跨域重定向（{target.Host}），已拦截。"));
                     }
 
                     if (hop >= MaxRedirects)
                     {
-                        return new TestResult(false, $"同域重定向次数超过上限（{MaxRedirects}）。");
+                        return new TestResult(false, Plugin.T(
+                            $"Exceeded maximum same-origin redirects ({MaxRedirects}).",
+                            $"同域重定向次数超过上限（{MaxRedirects}）。"));
                     }
 
                     currentUri = target;
@@ -420,27 +428,39 @@ public sealed partial class WebDavProxyService : IDisposable
                 var summary = string.Join(" · ", details);
                 if (status == 401)
                 {
-                    return new TestResult(false, $"认证失败（{summary}），请检查上游账号密码或托管凭据设置。");
+                    return new TestResult(false, Plugin.T(
+                        $"Authentication failed ({summary}). Check the upstream credentials or managed credential settings.",
+                        $"认证失败（{summary}），请检查上游账号密码或托管凭据设置。"));
                 }
                 if (status == 403)
                 {
-                    return new TestResult(false, $"访问被拒绝（{summary}）。");
+                    return new TestResult(false, Plugin.T(
+                        $"Access denied ({summary}).",
+                        $"访问被拒绝（{summary}）。"));
                 }
                 if (status >= 200 && status < 400)
                 {
-                    return new TestResult(true, $"连接成功（{summary}）。");
+                    return new TestResult(true, Plugin.T(
+                        $"Connection succeeded ({summary}).",
+                        $"连接成功（{summary}）。"));
                 }
 
-                return new TestResult(false, $"上游返回异常状态（{summary}）。");
+                return new TestResult(false, Plugin.T(
+                    $"Upstream returned an unexpected status ({summary}).",
+                    $"上游返回异常状态（{summary}）。"));
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new TestResult(false, $"连接超时（{effectiveTimeout}s）。");
+            return new TestResult(false, Plugin.T(
+                $"Connection timed out ({effectiveTimeout}s).",
+                $"连接超时（{effectiveTimeout}s）。"));
         }
         catch (HttpRequestException ex)
         {
-            return new TestResult(false, $"连接失败：{ex.Message}");
+            return new TestResult(false, Plugin.T(
+                $"Connection failed: {ex.Message}",
+                $"连接失败：{ex.Message}"));
         }
     }
 

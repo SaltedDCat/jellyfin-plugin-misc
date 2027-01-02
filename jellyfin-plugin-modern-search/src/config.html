@@ -6,23 +6,23 @@
     <div data-role="content">
         <div class="content-primary">
             <h2>SaltedDCat Modern Search</h2>
-            <p class="fieldDescription" id="msStatus" aria-live="polite">正在读取索引状态…</p>
+            <p class="fieldDescription" id="msStatus" aria-live="polite" data-i18n="loadingStatus">Loading index status…</p>
             <form id="msOptions">
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label><input is="emby-checkbox" type="checkbox" name="Enabled"><span>启用增强搜索</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">在快速搜索和媒体库搜索中匹配标题和原名。关闭后使用 Jellyfin 内置搜索。</div>
+                    <label><input is="emby-checkbox" type="checkbox" name="Enabled"><span data-i18n="enabledLabel">Enable enhanced search</span></label>
+                    <div class="fieldDescription checkboxFieldDescription" data-i18n="enabledDesc">Matches titles and original titles in quick search and library search. When disabled, Jellyfin's built-in search is used.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label><input is="emby-checkbox" type="checkbox" name="EnablePinyin"><span>拼音和首字母</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">输入连续两个或更多拼音首字母即可搜索。例如，输入 ll、dq 或 lldq 都能找到《流浪地球》，也支持全拼 liulangdiqiu 和混拼 流浪dq。</div>
+                    <label><input is="emby-checkbox" type="checkbox" name="EnablePinyin"><span data-i18n="pinyinLabel">Pinyin and initials</span></label>
+                    <div class="fieldDescription checkboxFieldDescription" data-i18n="pinyinDesc">Search using two or more consecutive Pinyin initials (e.g., ll, dq, or lldq), full Pinyin (liulangdiqiu), or mixed input.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label><input is="emby-checkbox" type="checkbox" name="EnableLooseMatching"><span>乱序关键词和非连续匹配</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">支持“地球 流浪”和“进击巨人”等写法。</div>
+                    <label><input is="emby-checkbox" type="checkbox" name="EnableLooseMatching"><span data-i18n="looseLabel">Out-of-order keywords and non-contiguous matching</span></label>
+                    <div class="fieldDescription checkboxFieldDescription" data-i18n="looseDesc">Supports reordered keywords and non-contiguous character sequences.</div>
                 </div>
-                <button is="emby-button" type="submit" class="raised button-submit block" disabled>保存</button>
-                <button is="emby-button" type="button" class="raised block" id="msRebuild">重建索引</button>
-                <div class="fieldDescription">新增、修改和删除会自动同步。重建期间仍可使用已有索引。</div>
+                <button is="emby-button" type="submit" class="raised button-submit block" disabled data-i18n="save">Save</button>
+                <button is="emby-button" type="button" class="raised block" id="msRebuild" data-i18n="rebuild">Rebuild Index</button>
+                <div class="fieldDescription" data-i18n="syncNote">Additions, updates, and deletions sync automatically. The existing index remains available during rebuilds.</div>
             </form>
         </div>
     </div>
@@ -35,16 +35,106 @@
         const rebuild = page.querySelector('#msRebuild');
         const id = '5a87a574-062b-4d64-8daf-acd4ee0b5e91';
         let timer;
+
+        const i18n = {
+            en: {
+                loadingStatus: 'Loading index status…',
+                enabledLabel: 'Enable enhanced search',
+                enabledDesc: "Matches titles and original titles in quick search and library search. When disabled, Jellyfin's built-in search is used.",
+                pinyinLabel: 'Pinyin and initials',
+                pinyinDesc: 'Search using two or more consecutive Pinyin initials (e.g., ll, dq, or lldq), full Pinyin (liulangdiqiu), or mixed input.',
+                looseLabel: 'Out-of-order keywords and non-contiguous matching',
+                looseDesc: 'Supports reordered keywords and non-contiguous character sequences.',
+                save: 'Save',
+                rebuild: 'Rebuild Index',
+                syncNote: 'Additions, updates, and deletions sync automatically. The existing index remains available during rebuilds.',
+                stateStarting: 'starting',
+                stateBuilding: 'rebuilding',
+                stateReady: 'ready',
+                stateUpdating: 'updating',
+                stateError: 'sync failed, retrying later',
+                statusLine: 'Index {state} · {count} items',
+                lastSync: ' · Last sync {time}',
+                statusFailed: 'Failed to load index status',
+                configFailed: 'Failed to load configuration',
+                saveFailed: 'Failed to save configuration',
+                rebuildQueued: 'Rebuild task queued',
+                rebuildFailed: 'Failed to queue rebuild'
+            },
+            zh: {
+                loadingStatus: '正在读取索引状态…',
+                enabledLabel: '启用增强搜索',
+                enabledDesc: '在快速搜索和媒体库搜索中匹配标题和原名。关闭后使用 Jellyfin 内置搜索。',
+                pinyinLabel: '拼音和首字母',
+                pinyinDesc: '输入连续两个或更多拼音首字母即可搜索。例如，输入 ll、dq 或 lldq 都能找到《流浪地球》，也支持全拼 liulangdiqiu 和混拼 流浪dq。',
+                looseLabel: '乱序关键词和非连续匹配',
+                looseDesc: '支持“地球 流浪”和“进击巨人”等写法。',
+                save: '保存',
+                rebuild: '重建索引',
+                syncNote: '新增、修改和删除会自动同步。重建期间仍可使用已有索引。',
+                stateStarting: '启动中',
+                stateBuilding: '正在重建',
+                stateReady: '就绪',
+                stateUpdating: '同步中',
+                stateError: '同步失败，稍后自动重试',
+                statusLine: '索引{state} · {count} 项',
+                lastSync: ' · 上次同步 {time}',
+                statusFailed: '读取索引状态失败',
+                configFailed: '读取配置失败',
+                saveFailed: '保存失败',
+                rebuildQueued: '重建任务已提交',
+                rebuildFailed: '启动重建失败'
+            }
+        };
+
+        function isZh() {
+            const lang = (
+                (window.globalize && typeof window.globalize.getCurrentLocale === 'function' && window.globalize.getCurrentLocale())
+                || document.documentElement.lang
+                || navigator.language
+                || ''
+            ).toLowerCase();
+            return lang === 'zh' || lang.startsWith('zh-') || lang.startsWith('zh_');
+        }
+
+        function t(key, vars) {
+            const dict = isZh() ? i18n.zh : i18n.en;
+            let text = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (i18n.en[key] || key);
+            if (vars) {
+                for (const k of Object.keys(vars)) {
+                    text = text.replaceAll('{' + k + '}', String(vars[k]));
+                }
+            }
+            return text;
+        }
+
+        function applyI18n() {
+            for (const el of page.querySelectorAll('[data-i18n]')) {
+                el.textContent = t(el.dataset.i18n);
+            }
+        }
+
+        applyI18n();
+
         async function refresh() {
             try {
                 const data = await ApiClient.getJSON(ApiClient.getUrl('ModernSearch/Status'));
-                const states = { Starting: '启动中', Building: '正在重建', Ready: '就绪', Updating: '同步中', Error: '同步失败，稍后自动重试' };
-                status.textContent = '索引' + states[data.State] + ' · ' + data.Count.toLocaleString() + ' 项'
-                    + (data.LastSync ? ' · 上次同步 ' + new Date(data.LastSync * 1000).toLocaleString() : '');
+                const states = {
+                    Starting: t('stateStarting'),
+                    Building: t('stateBuilding'),
+                    Ready: t('stateReady'),
+                    Updating: t('stateUpdating'),
+                    Error: t('stateError')
+                };
+                status.textContent = t('statusLine', {
+                    state: states[data.State] || data.State,
+                    count: data.Count.toLocaleString()
+                }) + (data.LastSync ? t('lastSync', { time: new Date(data.LastSync * 1000).toLocaleString() }) : '');
                 rebuild.disabled = data.State === 'Building';
-            } catch { status.textContent = '读取索引状态失败'; }
+            } catch { status.textContent = t('statusFailed'); }
         }
         page.addEventListener('pageshow', async function () {
+            applyI18n();
             clearInterval(timer);
             timer = setInterval(refresh, 5000);
             refresh();
@@ -52,7 +142,7 @@
                 const config = await ApiClient.getPluginConfiguration(id);
                 for (const input of form.querySelectorAll('input')) input.checked = config[input.name];
                 save.disabled = false;
-            } catch { status.textContent = '读取配置失败'; }
+            } catch { status.textContent = t('configFailed'); }
         });
         page.addEventListener('pagehide', () => clearInterval(timer));
         form.addEventListener('submit', async function (event) {
@@ -63,15 +153,15 @@
                 for (const input of form.querySelectorAll('input')) config[input.name] = input.checked;
                 const result = await ApiClient.updatePluginConfiguration(id, config);
                 Dashboard.processPluginConfigurationUpdateResult(result);
-            } catch { Dashboard.alert('保存失败'); }
+            } catch { Dashboard.alert(t('saveFailed')); }
             finally { save.disabled = false; }
         });
         rebuild.addEventListener('click', async function () {
             rebuild.disabled = true;
             try {
                 await ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('ModernSearch/Rebuild') });
-                status.textContent = '重建任务已提交';
-            } catch { Dashboard.alert('启动重建失败'); rebuild.disabled = false; }
+                status.textContent = t('rebuildQueued');
+            } catch { Dashboard.alert(t('rebuildFailed')); rebuild.disabled = false; }
         });
     })();
     </script>

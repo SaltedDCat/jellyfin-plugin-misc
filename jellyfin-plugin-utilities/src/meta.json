@@ -1,7 +1,7 @@
 {
   "guid": "7c4e9a12-3b85-4f6d-a12c-9e4d5f8b2a10",
   "name": "SaltedDCat Utilities",
-  "description": "提供媒体图片增量同步、演职员头像拦截与清理功能。",
+  "description": "Provides incremental media artwork sync and person avatar blocking and cleanup.",
   "targetAbi": "12.1.0.0",
   "version": "0.2.2.2",
   "status": "Active",

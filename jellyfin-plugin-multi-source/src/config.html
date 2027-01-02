@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html>
 <head>
     <meta charset="utf-8">
     <title>SaltedDCat Multi Source</title>
@@ -25,160 +25,162 @@
                 <div class="sectionTitleContainer flex align-items-center">
                     <h2 class="sectionTitle">SaltedDCat Multi Source</h2>
                 </div>
-                <p class="ms-hint">通过 <code>.nstrm</code> 等伴生文件为同一个视频版本提供多个镜像播放源（例如本地 / 115 / 123 网盘），在 Web 详情页中独立于“版本”提供“播放源”下拉框。</p>
+                <p class="ms-hint" data-i18n-html="introHtml">Provides multiple mirror playback sources per video version via <code>.nstrm</code> and other sidecar files, with a dedicated Source selector decoupled from Version in Jellyfin Web.</p>
             </div>
 
             <div class="ms-section">
-                <h3>索引状态</h3>
+                <h3 data-i18n="indexStatusHeading">Index Status</h3>
                 <div class="ms-status-grid">
                     <div class="ms-stat-card">
-                        <div class="ms-stat-label">含镜像源的版本</div>
+                        <div class="ms-stat-label" data-i18n="statVersions">Versions with mirrors</div>
                         <div class="ms-stat-value" id="msStatVersions">-</div>
                     </div>
                     <div class="ms-stat-card">
-                        <div class="ms-stat-label">镜像源总数</div>
+                        <div class="ms-stat-label" data-i18n="statMirrors">Total mirror sources</div>
                         <div class="ms-stat-value" id="msStatMirrors">-</div>
                     </div>
                     <div class="ms-stat-card">
-                        <div class="ms-stat-label">已跟踪目录</div>
+                        <div class="ms-stat-label" data-i18n="statDirs">Tracked directories</div>
                         <div class="ms-stat-value" id="msStatDirs">-</div>
                     </div>
                     <div class="ms-stat-card">
-                        <div class="ms-stat-label">最近扫描时间</div>
+                        <div class="ms-stat-label" data-i18n="statLastScan">Last scan</div>
                         <div class="ms-stat-value" id="msStatLastScan" style="font-size: 1em;">-</div>
                     </div>
                     <div class="ms-stat-card">
-                        <div class="ms-stat-label">缺失的视频候选</div>
+                        <div class="ms-stat-label" data-i18n="statMissingVideos">Missing video candidates</div>
                         <div class="ms-stat-value" id="msStatMissingVideos">-</div>
                     </div>
                     <div class="ms-stat-card">
-                        <div class="ms-stat-label">未索引镜像（含读取或解析失败）</div>
+                        <div class="ms-stat-label" data-i18n="statUnindexedMirrors">Unindexed mirrors (incl. read/parse errors)</div>
                         <div class="ms-stat-value" id="msStatUnindexedMirrors">-</div>
                     </div>
-                    <div class="ms-stat-card"><div class="ms-stat-label">重复路径</div><div class="ms-stat-value" id="msDuplicates">-</div></div>
-                    <div class="ms-stat-card"><div class="ms-stat-label">扫描失败目录</div><div class="ms-stat-value" id="msFailures">-</div></div>
+                    <div class="ms-stat-card"><div class="ms-stat-label" data-i18n="statDuplicates">Duplicate paths</div><div class="ms-stat-value" id="msDuplicates">-</div></div>
+                    <div class="ms-stat-card"><div class="ms-stat-label" data-i18n="statFailures">Failed directories</div><div class="ms-stat-value" id="msFailures">-</div></div>
                 </div>
                 <details>
-                    <summary style="cursor:pointer">诊断详情</summary>
+                    <summary style="cursor:pointer" data-i18n="diagnosticsSummary">Diagnostics</summary>
                     <div class="ms-actions">
-                        <select is="emby-select" id="msKind" aria-label="筛选诊断类型" style="max-width:16em">
-                            <option value="">全部</option><option value="MissingVideo">缺失候选</option>
-                            <option value="DirectoryError">目录失败</option><option value="DuplicatePath">重复路径</option>
-                            <option value="UnindexedMirror">未索引镜像</option>
+                        <select is="emby-select" id="msKind" aria-label="Filter diagnostics by type" data-i18n-aria-label="kindFilterAria" style="max-width:16em">
+                            <option value="" data-i18n="kindAll">All</option>
+                            <option value="MissingVideo" data-i18n="kindMissingVideo">Missing candidates</option>
+                            <option value="DirectoryError" data-i18n="kindDirectoryError">Directory errors</option>
+                            <option value="DuplicatePath" data-i18n="kindDuplicatePath">Duplicate paths</option>
+                            <option value="UnindexedMirror" data-i18n="kindUnindexedMirror">Unindexed mirrors</option>
                         </select>
-                        <button is="emby-button" type="button" class="raised" id="msExport" disabled>导出筛选结果 CSV</button>
+                        <button is="emby-button" type="button" class="raised" id="msExport" disabled data-i18n="exportCsv">Export filtered CSV</button>
                         <span id="msIssueCount" class="ms-hint" aria-live="polite"></span>
                     </div>
                     <div style="max-height:32em;overflow:auto">
                         <table class="ms-rules-table" style="overflow-wrap:anywhere;min-width:45em">
-                            <thead><tr><th>类别</th><th>路径</th><th>条目与 ID</th><th>原因</th><th>检查时间</th></tr></thead>
+                            <thead><tr><th data-i18n="colKind">Kind</th><th data-i18n="colPath">Path</th><th data-i18n="colItem">Item &amp; ID</th><th data-i18n="colReason">Reason</th><th data-i18n="colChecked">Checked</th></tr></thead>
                             <tbody id="msIssues"></tbody>
                         </table>
                     </div>
                 </details>
                 <div class="ms-actions">
-                    <button is="emby-button" type="button" class="raised button-accent" id="msBtnScan"><span>立即扫描镜像文件</span></button>
-                    <button is="emby-button" type="button" class="raised" id="msBtnRefreshStatus"><span>刷新状态</span></button>
+                    <button is="emby-button" type="button" class="raised button-accent" id="msBtnScan"><span data-i18n="btnScan">Scan mirror files now</span></button>
+                    <button is="emby-button" type="button" class="raised" id="msBtnRefreshStatus"><span data-i18n="btnRefreshStatus">Refresh status</span></button>
                     <span id="msScanMessage" class="ms-hint"></span>
                 </div>
             </div>
 
             <form id="msConfigForm">
                 <div class="ms-section">
-                    <h3>基础设置</h3>
+                    <h3 data-i18n="basicSettingsHeading">General Settings</h3>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label>
                             <input is="emby-checkbox" type="checkbox" id="msEnabled" />
-                            <span>启用多源插件</span>
+                            <span data-i18n="enabledLabel">Enable Multi Source plugin</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">关闭后不再向 Jellyfin 提供伴生镜像源。</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-i18n="enabledDesc">When disabled, sidecar mirror sources are no longer exposed to Jellyfin.</div>
                     </div>
 
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label>
                             <input is="emby-checkbox" type="checkbox" id="msEnableWebUi" />
-                            <span>在 Web 详情页注入独立的“播放源”选择器</span>
+                            <span data-i18n="enableWebUiLabel">Inject dedicated Source selector in Jellyfin Web</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">自动在“版本”下拉框右侧添加独立的“播放源”下拉框，不同版本互不影响。</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-i18n="enableWebUiDesc">Adds an independent Source selector next to the Version selector on detail pages without affecting other versions.</div>
                     </div>
 
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label>
                             <input is="emby-checkbox" type="checkbox" id="msRememberWebSelection" />
-                            <span>记住 Web 端偏好的播放源标签</span>
+                            <span data-i18n="rememberWebLabel">Remember preferred source in Web</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">切换剧集或自动连播下一集时，尽量保持同一播放源（如 115 或 123）。</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-i18n="rememberWebDesc">Keeps the same source label when switching episodes or auto-playing the next episode.</div>
                     </div>
 
                     <div class="selectContainer">
-                        <label class="selectLabel" for="msWebAssetMode">前端脚本加载策略</label>
+                        <label class="selectLabel" for="msWebAssetMode" data-i18n="webAssetModeLabel">Web asset loading mode</label>
                         <select is="emby-select" id="msWebAssetMode">
-                            <option value="0">自动比较版本（前端资源更新时优先加载前端）</option>
-                            <option value="1">优先加载前端目录资源（测试 Override）</option>
-                            <option value="2">仅使用插件内置资源</option>
+                            <option value="0" data-i18n="webAssetAuto">Auto (prefer newer Jellyfin Web asset)</option>
+                            <option value="1" data-i18n="webAssetPreferWeb">PreferWeb (always prefer web directory asset)</option>
+                            <option value="2" data-i18n="webAssetEmbeddedOnly">EmbeddedOnly (use bundled plugin asset only)</option>
                         </select>
-                        <div class="fieldDescription">插件会自动检查 Jellyfin Web 目录下的 <code>assets/plugins/multi-source-web.js</code>（或 <code>multi-source-web.js</code>）版本头。</div>
+                        <div class="fieldDescription" data-i18n-html="webAssetModeDescHtml">Checks the version header of <code>assets/plugins/multi-source-web.js</code> (or <code>multi-source-web.js</code>) in the Jellyfin Web directory.</div>
                     </div>
 
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="msWebAssetOverridePath">前端脚本 Override 路径或 URL（可选）</label>
-                        <input is="emby-input" type="text" id="msWebAssetOverridePath" placeholder="例如 assets/plugins/multi-source-web.js 或 /web/assets/plugins/multi-source-web.js" />
-                        <div class="fieldDescription">留空按上方模式加载；可填写服务器本地文件路径、相对 Jellyfin Web 目录路径（如 <code>assets/plugins/multi-source-web.js</code>），或脚本 URL（如 <code>/web/assets/plugins/multi-source-web.js</code>）。</div>
+                        <label class="inputLabel inputLabelUnfocused" for="msWebAssetOverridePath" data-i18n="overridePathLabel">Web asset override path or URL (optional)</label>
+                        <input is="emby-input" type="text" id="msWebAssetOverridePath" placeholder="e.g. assets/plugins/multi-source-web.js or /web/assets/plugins/multi-source-web.js" data-i18n-placeholder="overridePathPlaceholder" />
+                        <div class="fieldDescription" data-i18n-html="overridePathDescHtml">Leave empty to use the mode above. Accepts a local file path, a path relative to Jellyfin Web (e.g. <code>assets/plugins/multi-source-web.js</code>), or a script URL (e.g. <code>/web/assets/plugins/multi-source-web.js</code>).</div>
                     </div>
 
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="msExtensions">伴生文件后缀名</label>
+                        <label class="inputLabel inputLabelUnfocused" for="msExtensions" data-i18n="extensionsLabel">Sidecar file extensions</label>
                         <input is="emby-input" type="text" id="msExtensions" />
-                        <div class="fieldDescription">多个后缀用逗号分隔，例如 <code>.nstrm, .xstrm</code>。Jellyfin 会忽略这些后缀，仅由本插件扫描。</div>
+                        <div class="fieldDescription" data-i18n-html="extensionsDescHtml">Comma-separated extensions, e.g. <code>.nstrm, .xstrm</code>. Ignored by Jellyfin and scanned only by this plugin.</div>
                     </div>
 
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="msPrimaryLocalLabel">本地主源显示名称</label>
+                        <label class="inputLabel inputLabelUnfocused" for="msPrimaryLocalLabel" data-i18n="primaryLocalLabel">Local primary source label</label>
                         <input is="emby-input" type="text" id="msPrimaryLocalLabel" />
                     </div>
 
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="msPrimaryStrmLabel">STRM 主源显示名称（未命中规则时）</label>
+                        <label class="inputLabel inputLabelUnfocused" for="msPrimaryStrmLabel" data-i18n="primaryStrmLabel">STRM primary source label (when no rule matches)</label>
                         <input is="emby-input" type="text" id="msPrimaryStrmLabel" />
                     </div>
 
                     <div class="selectContainer">
-                        <label class="selectLabel" for="msDefaultMode">默认播放源策略</label>
+                        <label class="selectLabel" for="msDefaultMode" data-i18n="defaultModeLabel">Default source policy</label>
                         <select is="emby-select" id="msDefaultMode">
-                            <option value="0">始终优先主源（PrimaryOnly）</option>
-                            <option value="1">按优先级排序（PriorityOrder）</option>
-                            <option value="2">内网优先主源，外网按优先级（LanPrimaryWanPriority）</option>
+                            <option value="0" data-i18n="defaultModePrimaryOnly">Always prefer primary (PrimaryOnly)</option>
+                            <option value="1" data-i18n="defaultModePriorityOrder">Sort by priority (PriorityOrder)</option>
+                            <option value="2" data-i18n="defaultModeLanWan">Primary on LAN, priority on WAN (LanPrimaryWanPriority)</option>
                         </select>
-                        <div class="fieldDescription">当客户端未显式指定播放源时生效。数值越小的源优先级越高。</div>
+                        <div class="fieldDescription" data-i18n="defaultModeDesc">Applied when the client does not specify a source. Lower priority numbers are preferred first.</div>
                     </div>
 
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label>
                             <input is="emby-checkbox" type="checkbox" id="msAllowProbeWhenPrimaryEmpty" />
-                            <span>主源无媒体流信息时允许探测镜像源</span>
+                            <span data-i18n="allowProbeLabel">Allow probing mirrors when primary lacks stream info</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">默认关闭，避免 ffprobe 请求 115/123 网盘链接触发限流或风控。</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-i18n="allowProbeDesc">Off by default to prevent ffprobe from hitting cloud storage links and triggering rate limits.</div>
                     </div>
                 </div>
 
                 <div class="ms-section">
-                    <h3>源标签与优先级规则</h3>
+                    <h3 data-i18n="rulesHeading">Source Labels &amp; Priority Rules</h3>
                     <table class="ms-rules-table">
                         <thead>
                         <tr>
-                            <th style="width: 28%;">标签 Key（如 115）</th>
-                            <th style="width: 38%;">显示名称（如 115网盘）</th>
-                            <th style="width: 20%;">优先级（越小越前）</th>
-                            <th style="width: 14%;">操作</th>
+                            <th style="width: 28%;" data-i18n="ruleKeyCol">Key (e.g. 115)</th>
+                            <th style="width: 38%;" data-i18n="ruleNameCol">Display Name (e.g. Cloud 115)</th>
+                            <th style="width: 20%;" data-i18n="rulePrioCol">Priority (lower first)</th>
+                            <th style="width: 14%;" data-i18n="ruleActionCol">Action</th>
                         </tr>
                         </thead>
                         <tbody id="msRulesBody"></tbody>
                     </table>
-                    <button is="emby-button" type="button" class="raised" id="msBtnAddRule"><span>添加规则</span></button>
+                    <button is="emby-button" type="button" class="raised" id="msBtnAddRule"><span data-i18n="btnAddRule">Add rule</span></button>
                 </div>
 
                 <div class="ms-actions">
-                    <button is="emby-button" type="submit" class="raised button-submit block"><span>保存配置</span></button>
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span data-i18n="btnSave">Save configuration</span></button>
                 </div>
             </form>
         </div>
@@ -188,6 +190,207 @@
         (function () {
             const PLUGIN_ID = 'e6b3c9d1-4a7f-4c28-9e1d-8b5a2f3c7d91';
             const page = document.querySelector('.multiSourceConfigPage');
+
+            const i18n = {
+                en: {
+                    introHtml: 'Provides multiple mirror playback sources per video version via <code>.nstrm</code> and other sidecar files, with a dedicated Source selector decoupled from Version in Jellyfin Web.',
+                    indexStatusHeading: 'Index Status',
+                    statVersions: 'Versions with mirrors',
+                    statMirrors: 'Total mirror sources',
+                    statDirs: 'Tracked directories',
+                    statLastScan: 'Last scan',
+                    statMissingVideos: 'Missing video candidates',
+                    statUnindexedMirrors: 'Unindexed mirrors (incl. read/parse errors)',
+                    statDuplicates: 'Duplicate paths',
+                    statFailures: 'Failed directories',
+                    diagnosticsSummary: 'Diagnostics',
+                    kindFilterAria: 'Filter diagnostics by type',
+                    kindAll: 'All',
+                    kindMissingVideo: 'Missing candidates',
+                    kindDirectoryError: 'Directory errors',
+                    kindDuplicatePath: 'Duplicate paths',
+                    kindUnindexedMirror: 'Unindexed mirrors',
+                    exportCsv: 'Export filtered CSV',
+                    colKind: 'Kind',
+                    colPath: 'Path',
+                    colItem: 'Item & ID',
+                    colReason: 'Reason',
+                    colChecked: 'Checked',
+                    btnScan: 'Scan mirror files now',
+                    btnRefreshStatus: 'Refresh status',
+                    basicSettingsHeading: 'General Settings',
+                    enabledLabel: 'Enable Multi Source plugin',
+                    enabledDesc: 'When disabled, sidecar mirror sources are no longer exposed to Jellyfin.',
+                    enableWebUiLabel: 'Inject dedicated Source selector in Jellyfin Web',
+                    enableWebUiDesc: 'Adds an independent Source selector next to the Version selector on detail pages without affecting other versions.',
+                    rememberWebLabel: 'Remember preferred source in Web',
+                    rememberWebDesc: 'Keeps the same source label when switching episodes or auto-playing the next episode.',
+                    webAssetModeLabel: 'Web asset loading mode',
+                    webAssetAuto: 'Auto (prefer newer Jellyfin Web asset)',
+                    webAssetPreferWeb: 'PreferWeb (always prefer web directory asset)',
+                    webAssetEmbeddedOnly: 'EmbeddedOnly (use bundled plugin asset only)',
+                    webAssetModeDescHtml: 'Checks the version header of <code>assets/plugins/multi-source-web.js</code> (or <code>multi-source-web.js</code>) in the Jellyfin Web directory.',
+                    overridePathLabel: 'Web asset override path or URL (optional)',
+                    overridePathPlaceholder: 'e.g. assets/plugins/multi-source-web.js or /web/assets/plugins/multi-source-web.js',
+                    overridePathDescHtml: 'Leave empty to use the mode above. Accepts a local file path, a path relative to Jellyfin Web (e.g. <code>assets/plugins/multi-source-web.js</code>), or a script URL (e.g. <code>/web/assets/plugins/multi-source-web.js</code>).',
+                    extensionsLabel: 'Sidecar file extensions',
+                    extensionsDescHtml: 'Comma-separated extensions, e.g. <code>.nstrm, .xstrm</code>. Ignored by Jellyfin and scanned only by this plugin.',
+                    primaryLocalLabel: 'Local primary source label',
+                    primaryStrmLabel: 'STRM primary source label (when no rule matches)',
+                    defaultModeLabel: 'Default source policy',
+                    defaultModePrimaryOnly: 'Always prefer primary (PrimaryOnly)',
+                    defaultModePriorityOrder: 'Sort by priority (PriorityOrder)',
+                    defaultModeLanWan: 'Primary on LAN, priority on WAN (LanPrimaryWanPriority)',
+                    defaultModeDesc: 'Applied when the client does not specify a source. Lower priority numbers are preferred first.',
+                    allowProbeLabel: 'Allow probing mirrors when primary lacks stream info',
+                    allowProbeDesc: 'Off by default to prevent ffprobe from hitting cloud storage links and triggering rate limits.',
+                    rulesHeading: 'Source Labels & Priority Rules',
+                    ruleKeyCol: 'Key (e.g. 115)',
+                    ruleNameCol: 'Display Name (e.g. Cloud 115)',
+                    rulePrioCol: 'Priority (lower first)',
+                    ruleActionCol: 'Action',
+                    btnAddRule: 'Add rule',
+                    btnSave: 'Save configuration',
+                    ruleKeyPlaceholder: 'e.g. 115',
+                    ruleNamePlaceholder: 'e.g. Cloud 115',
+                    btnRemove: 'Remove',
+                    notScannedYet: 'Not scanned yet',
+                    issueCount: '{count} records (listed by item)',
+                    mirrorCountSuffix: ' · Mirrors: {count}',
+                    csvHeaders: ['Kind', 'Path', 'Item Type', 'Name', 'ID', 'Reason', 'Mirrors', 'Checked UTC'],
+                    loading: 'Loading…',
+                    diagLoadFailed: 'Failed to load diagnostics',
+                    statusLoadFailed: 'Failed to load status',
+                    scanning: 'Scanning…',
+                    scanComplete: 'Scan complete: {dirs} dirs, {videos} videos, {mirrors} mirrors, {errors} errors',
+                    scanFailed: 'Scan failed. Check the server logs.',
+                    defaultLocalLabel: 'Local',
+                    defaultStrmLabel: 'Primary'
+                },
+                zh: {
+                    introHtml: '通过 <code>.nstrm</code> 等伴生文件为同一个视频版本提供多个镜像播放源（例如本地 / 115 / 123 网盘），在 Web 详情页中独立于“版本”提供“播放源”下拉框。',
+                    indexStatusHeading: '索引状态',
+                    statVersions: '含镜像源的版本',
+                    statMirrors: '镜像源总数',
+                    statDirs: '已跟踪目录',
+                    statLastScan: '最近扫描时间',
+                    statMissingVideos: '缺失的视频候选',
+                    statUnindexedMirrors: '未索引镜像（含读取或解析失败）',
+                    statDuplicates: '重复路径',
+                    statFailures: '扫描失败目录',
+                    diagnosticsSummary: '诊断详情',
+                    kindFilterAria: '筛选诊断类型',
+                    kindAll: '全部',
+                    kindMissingVideo: '缺失候选',
+                    kindDirectoryError: '目录失败',
+                    kindDuplicatePath: '重复路径',
+                    kindUnindexedMirror: '未索引镜像',
+                    exportCsv: '导出筛选结果 CSV',
+                    colKind: '类别',
+                    colPath: '路径',
+                    colItem: '条目与 ID',
+                    colReason: '原因',
+                    colChecked: '检查时间',
+                    btnScan: '立即扫描镜像文件',
+                    btnRefreshStatus: '刷新状态',
+                    basicSettingsHeading: '基础设置',
+                    enabledLabel: '启用多源插件',
+                    enabledDesc: '关闭后不再向 Jellyfin 提供伴生镜像源。',
+                    enableWebUiLabel: '在 Web 详情页注入独立的“播放源”选择器',
+                    enableWebUiDesc: '自动在“版本”下拉框右侧添加独立的“播放源”下拉框，不同版本互不影响。',
+                    rememberWebLabel: '记住 Web 端偏好的播放源标签',
+                    rememberWebDesc: '切换剧集或自动连播下一集时，尽量保持同一播放源（如 115 或 123）。',
+                    webAssetModeLabel: '前端脚本加载策略',
+                    webAssetAuto: '自动比较版本（前端资源更新时优先加载前端）',
+                    webAssetPreferWeb: '优先加载前端目录资源（测试 Override）',
+                    webAssetEmbeddedOnly: '仅使用插件内置资源',
+                    webAssetModeDescHtml: '插件会自动检查 Jellyfin Web 目录下的 <code>assets/plugins/multi-source-web.js</code>（或 <code>multi-source-web.js</code>）版本头。',
+                    overridePathLabel: '前端脚本 Override 路径或 URL（可选）',
+                    overridePathPlaceholder: '例如 assets/plugins/multi-source-web.js 或 /web/assets/plugins/multi-source-web.js',
+                    overridePathDescHtml: '留空按上方模式加载；可填写服务器本地文件路径、相对 Jellyfin Web 目录路径（如 <code>assets/plugins/multi-source-web.js</code>），或脚本 URL（如 <code>/web/assets/plugins/multi-source-web.js</code>）。',
+                    extensionsLabel: '伴生文件后缀名',
+                    extensionsDescHtml: '多个后缀用逗号分隔，例如 <code>.nstrm, .xstrm</code>。Jellyfin 会忽略这些后缀，仅由本插件扫描。',
+                    primaryLocalLabel: '本地主源显示名称',
+                    primaryStrmLabel: 'STRM 主源显示名称（未命中规则时）',
+                    defaultModeLabel: '默认播放源策略',
+                    defaultModePrimaryOnly: '始终优先主源（PrimaryOnly）',
+                    defaultModePriorityOrder: '按优先级排序（PriorityOrder）',
+                    defaultModeLanWan: '内网优先主源，外网按优先级（LanPrimaryWanPriority）',
+                    defaultModeDesc: '当客户端未显式指定播放源时生效。数值越小的源优先级越高。',
+                    allowProbeLabel: '主源无媒体流信息时允许探测镜像源',
+                    allowProbeDesc: '默认关闭，避免 ffprobe 请求 115/123 网盘链接触发限流或风控。',
+                    rulesHeading: '源标签与优先级规则',
+                    ruleKeyCol: '标签 Key（如 115）',
+                    ruleNameCol: '显示名称（如 115网盘）',
+                    rulePrioCol: '优先级（越小越前）',
+                    ruleActionCol: '操作',
+                    btnAddRule: '添加规则',
+                    btnSave: '保存配置',
+                    ruleKeyPlaceholder: '例如 115',
+                    ruleNamePlaceholder: '例如 115网盘',
+                    btnRemove: '删除',
+                    notScannedYet: '尚未扫描',
+                    issueCount: '{count} 条记录（按条目列出）',
+                    mirrorCountSuffix: ' · 镜像 {count}',
+                    csvHeaders: ['类别', '路径', '条目类型', '名称', 'ID', '原因', '镜像数', '检查时间 UTC'],
+                    loading: '正在加载…',
+                    diagLoadFailed: '获取诊断失败',
+                    statusLoadFailed: '获取状态失败',
+                    scanning: '正在扫描...',
+                    scanComplete: '扫描完成：目录 {dirs}，视频 {videos}，镜像 {mirrors}，错误 {errors}',
+                    scanFailed: '扫描失败，请查看服务端日志。',
+                    defaultLocalLabel: '本地',
+                    defaultStrmLabel: '主源'
+                }
+            };
+
+            function isZh() {
+                const lang = (
+                    (window.globalize && typeof window.globalize.getCurrentLocale === 'function' && window.globalize.getCurrentLocale())
+                    || document.documentElement.lang
+                    || navigator.language
+                    || ''
+                ).toLowerCase();
+                return lang === 'zh' || lang.startsWith('zh-') || lang.startsWith('zh_');
+            }
+
+            function t(key, vars) {
+                const dict = isZh() ? i18n.zh : i18n.en;
+                let text = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (i18n.en[key] || key);
+                if (vars && typeof text === 'string') {
+                    for (const k of Object.keys(vars)) {
+                        text = text.replaceAll('{' + k + '}', String(vars[k]));
+                    }
+                }
+                return text;
+            }
+
+            function getKindsMap() {
+                return {
+                    '': t('kindAll'),
+                    MissingVideo: t('kindMissingVideo'),
+                    DirectoryError: t('kindDirectoryError'),
+                    DuplicatePath: t('kindDuplicatePath'),
+                    UnindexedMirror: t('kindUnindexedMirror')
+                };
+            }
+
+            function applyI18n() {
+                for (const el of page.querySelectorAll('[data-i18n]')) {
+                    el.textContent = t(el.dataset.i18n);
+                }
+                for (const el of page.querySelectorAll('[data-i18n-html]')) {
+                    el.innerHTML = t(el.dataset.i18nHtml);
+                }
+                for (const el of page.querySelectorAll('[data-i18n-placeholder]')) {
+                    el.placeholder = t(el.dataset.i18nPlaceholder);
+                }
+                for (const el of page.querySelectorAll('[data-i18n-aria-label]')) {
+                    el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+                }
+            }
+
+            applyI18n();
 
             function escapeAttr(val) {
                 return String(val == null ? '' : val)
@@ -201,10 +404,10 @@
                 const tbody = page.querySelector('#msRulesBody');
                 const tr = document.createElement('tr');
                 tr.innerHTML =
-                    '<td><input is="emby-input" type="text" class="ms-rule-key" value="' + escapeAttr(rule.Key || '') + '" placeholder="例如 115" /></td>' +
-                    '<td><input is="emby-input" type="text" class="ms-rule-name" value="' + escapeAttr(rule.DisplayName || '') + '" placeholder="例如 115网盘" /></td>' +
+                    '<td><input is="emby-input" type="text" class="ms-rule-key" value="' + escapeAttr(rule.Key || '') + '" placeholder="' + escapeAttr(t('ruleKeyPlaceholder')) + '" /></td>' +
+                    '<td><input is="emby-input" type="text" class="ms-rule-name" value="' + escapeAttr(rule.DisplayName || '') + '" placeholder="' + escapeAttr(t('ruleNamePlaceholder')) + '" /></td>' +
                     '<td><input is="emby-input" type="number" class="ms-rule-priority" value="' + escapeAttr(rule.Priority != null ? rule.Priority : 100) + '" /></td>' +
-                    '<td><button is="emby-button" type="button" class="raised ms-rule-remove"><span>删除</span></button></td>';
+                    '<td><button is="emby-button" type="button" class="raised ms-rule-remove"><span>' + escapeAttr(t('btnRemove')) + '</span></button></td>';
                 tr.querySelector('.ms-rule-remove').addEventListener('click', function () {
                     tr.remove();
                 });
@@ -212,7 +415,7 @@
             }
 
             function formatTime(iso) {
-                if (!iso) return '尚未扫描';
+                if (!iso) return t('notScannedYet');
                 try {
                     return new Date(iso).toLocaleString();
                 } catch {
@@ -224,21 +427,21 @@
             const exportButton = page.querySelector('#msExport');
             const issueCount = page.querySelector('#msIssueCount');
             const issuesBody = page.querySelector('#msIssues');
-            const kinds = Object.fromEntries(Array.from(kind.options, o => [o.value, o.text]));
             let issues = [];
             let filtered = [];
             let generation = 0;
 
             function renderIssues() {
+                const kinds = getKindsMap();
                 filtered = issues.filter(i => !kind.value || i.kind === kind.value);
                 exportButton.disabled = !filtered.length;
-                issueCount.textContent = filtered.length + ' 条记录（按条目列出）';
+                issueCount.textContent = t('issueCount', { count: filtered.length });
                 issuesBody.replaceChildren();
                 for (const i of filtered) {
                     const row = issuesBody.insertRow();
                     const item = [i.itemType, i.name, i.itemId].filter(Boolean).join(' · ');
-                    const reason = i.reason + (i.mirrorCount == null ? '' : ' · 镜像 ' + i.mirrorCount);
-                    for (const value of [kinds[i.kind], i.path, item, reason, formatTime(i.checkedUtc)]) {
+                    const reason = i.reason + (i.mirrorCount == null ? '' : t('mirrorCountSuffix', { count: i.mirrorCount }));
+                    for (const value of [kinds[i.kind] || i.kind, i.path, item, reason, formatTime(i.checkedUtc)]) {
                         row.insertCell().textContent = value;
                     }
                 }
@@ -246,8 +449,9 @@
 
             kind.addEventListener('change', renderIssues);
             exportButton.addEventListener('click', function () {
-                const rows = [['类别','路径','条目类型','名称','ID','原因','镜像数','检查时间 UTC']];
-                for (const i of filtered) rows.push([kinds[i.kind],i.path,i.itemType,i.name,i.itemId,i.reason,i.mirrorCount,i.checkedUtc]);
+                const kinds = getKindsMap();
+                const rows = [t('csvHeaders')];
+                for (const i of filtered) rows.push([kinds[i.kind] || i.kind, i.path, i.itemType, i.name, i.itemId, i.reason, i.mirrorCount, i.checkedUtc]);
                 function quote(value) {
                     const s = String(value ?? '');
                     return '"' + (/^\s*[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"';
@@ -264,14 +468,14 @@
                 const current = ++generation;
                 issues = [];
                 renderIssues();
-                issueCount.textContent = '正在加载…';
+                issueCount.textContent = t('loading');
                 ApiClient.getJSON(ApiClient.getUrl('MultiSource/Admin/Diagnostics')).then(function (data) {
                     if (current !== generation) return;
                     issues = data.map(i => Object.fromEntries(Object.entries(i).map(([key, value]) =>
                         [key[0].toLowerCase() + key.slice(1), value])));
                     renderIssues();
                 }).catch(function () {
-                    if (current === generation) issueCount.textContent = '获取诊断失败';
+                    if (current === generation) issueCount.textContent = t('diagLoadFailed');
                 });
                 const url = ApiClient.getUrl('MultiSource/Admin/Status');
                 ApiClient.getJSON(url).then(function (status) {
@@ -285,7 +489,7 @@
                     page.querySelector('#msStatUnindexedMirrors').textContent = status.UnindexedMirrors ?? status.unindexedMirrors ?? 0;
                     page.querySelector('#msStatLastScan').textContent = formatTime(status.LastScanUtc || status.lastScanUtc);
                 }).catch(function () {
-                    page.querySelector('#msScanMessage').textContent = '获取状态失败';
+                    page.querySelector('#msScanMessage').textContent = t('statusLoadFailed');
                 });
             }
 
@@ -310,8 +514,8 @@
                     page.querySelector('#msWebAssetMode').value = mapWebAssetMode(config.WebAssetMode);
                     page.querySelector('#msWebAssetOverridePath').value = config.WebAssetOverridePath || '';
                     page.querySelector('#msExtensions').value = config.Extensions || '.nstrm';
-                    page.querySelector('#msPrimaryLocalLabel').value = config.PrimaryLocalLabel || '本地';
-                    page.querySelector('#msPrimaryStrmLabel').value = config.PrimaryStrmLabel || '主源';
+                    page.querySelector('#msPrimaryLocalLabel').value = config.PrimaryLocalLabel || t('defaultLocalLabel');
+                    page.querySelector('#msPrimaryStrmLabel').value = config.PrimaryStrmLabel || t('defaultStrmLabel');
                     page.querySelector('#msDefaultMode').value = mapDefaultMode(config.DefaultMode);
                     page.querySelector('#msAllowProbeWhenPrimaryEmpty').checked = Boolean(config.AllowProbeWhenPrimaryEmpty);
 
@@ -332,7 +536,7 @@
 
             page.querySelector('#msBtnScan').addEventListener('click', function () {
                 const msg = page.querySelector('#msScanMessage');
-                msg.textContent = '正在扫描...';
+                msg.textContent = t('scanning');
                 Dashboard.showLoadingMsg();
                 ApiClient.ajax({
                     type: 'POST',
@@ -344,11 +548,11 @@
                     const videos = summary.VideosIndexed ?? summary.videosIndexed ?? 0;
                     const mirrors = summary.MirrorsIndexed ?? summary.mirrorsIndexed ?? 0;
                     const errors = summary.Errors ?? summary.errors ?? 0;
-                    msg.textContent = '扫描完成：目录 ' + dirs + '，视频 ' + videos + '，镜像 ' + mirrors + '，错误 ' + errors;
+                    msg.textContent = t('scanComplete', { dirs: dirs, videos: videos, mirrors: mirrors, errors: errors });
                     loadStatus();
                 }).catch(function () {
                     Dashboard.hideLoadingMsg();
-                    msg.textContent = '扫描失败，请查看服务端日志。';
+                    msg.textContent = t('scanFailed');
                 });
             });
 
@@ -381,8 +585,8 @@
                     config.WebAssetMode = webAssetModeMap[webAssetModeIdx] || 'Auto';
                     config.WebAssetOverridePath = page.querySelector('#msWebAssetOverridePath').value.trim();
                     config.Extensions = page.querySelector('#msExtensions').value.trim() || '.nstrm';
-                    config.PrimaryLocalLabel = page.querySelector('#msPrimaryLocalLabel').value.trim() || '本地';
-                    config.PrimaryStrmLabel = page.querySelector('#msPrimaryStrmLabel').value.trim() || '主源';
+                    config.PrimaryLocalLabel = page.querySelector('#msPrimaryLocalLabel').value.trim() || t('defaultLocalLabel');
+                    config.PrimaryStrmLabel = page.querySelector('#msPrimaryStrmLabel').value.trim() || t('defaultStrmLabel');
                     config.DefaultMode = modeMap[modeIdx] || 'PrimaryOnly';
                     config.AllowProbeWhenPrimaryEmpty = page.querySelector('#msAllowProbeWhenPrimaryEmpty').checked;
                     config.SourceRules = rules;
@@ -398,6 +602,7 @@
             });
 
             page.addEventListener('pageshow', function () {
+                applyI18n();
                 loadConfig();
                 loadStatus();
             });
