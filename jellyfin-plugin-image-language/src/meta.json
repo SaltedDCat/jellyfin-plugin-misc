@@ -3,7 +3,7 @@
   "name": "SaltedDCat Image Language",
   "description": "Configures preferred remote image languages per library, with original language and per-image-type overrides.",
   "targetAbi": "12.1.0.0",
-  "version": "0.1.0.0",
+  "version": "0.1.0.1",
   "status": "Active",
   "autoUpdate": false,
   "assemblies": [

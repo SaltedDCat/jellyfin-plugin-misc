@@ -182,12 +182,12 @@
                 header.style.marginBottom = '0.6em';
 
                 const title = document.createElement('strong');
-                title.textContent = collType ? `${libName} (${collType})` : libName;
+                title.textContent = collType ? (libName + ' (' + collType + ')') : libName;
                 header.appendChild(title);
 
                 const meta = document.createElement('span');
                 meta.className = 'fieldDescription';
-                meta.textContent = `${t('metaLangPrefix')}${metaLang || t('metaLangInherit')}`;
+                meta.textContent = t('metaLangPrefix') + (metaLang || t('metaLangInherit'));
                 header.appendChild(meta);
 
                 card.appendChild(header);
@@ -196,12 +196,12 @@
                 defaultWrap.className = 'inputContainer';
                 defaultWrap.style.marginBottom = '0.4em';
                 const defaultLabel = document.createElement('label');
-                defaultLabel.className = 'inputLabel';
+                defaultLabel.className = 'inputLabel inputLabelUnfocused';
                 defaultLabel.textContent = t('defaultLabel');
                 const defaultInput = document.createElement('input');
-                defaultInput.setAttribute('is', 'emby-input');
                 defaultInput.type = 'text';
                 defaultInput.className = 'emby-input rule-default';
+                defaultInput.autocomplete = 'off';
                 defaultInput.value = defaultLangs;
                 defaultInput.placeholder = t('defaultPlaceholder');
                 defaultWrap.appendChild(defaultLabel);
@@ -231,12 +231,12 @@
                     wrap.className = 'inputContainer';
                     wrap.style.marginBottom = '0';
                     const lbl = document.createElement('label');
-                    lbl.className = 'inputLabel';
+                    lbl.className = 'inputLabel inputLabelUnfocused';
                     lbl.textContent = typeName;
                     const inp = document.createElement('input');
-                    inp.setAttribute('is', 'emby-input');
                     inp.type = 'text';
                     inp.className = 'emby-input rule-override';
+                    inp.autocomplete = 'off';
                     inp.dataset.imageType = typeName;
                     inp.value = overrideMap.get(typeName.toLowerCase()) || '';
                     inp.placeholder = t('overridePlaceholder');
